@@ -7,17 +7,39 @@ import { fileURLToPath } from 'node:url';
 import { openDb, getDb, J } from './db.js';
 import { validateWorkbook } from './validate.js';
 import { createEvent, tick, dispatch, handleInbound, advanceEvent, closeEvent, clock, setPaused } from './engine.js';
-import { mailMode, verifyMail, mailStatus } from './email/transport.js';
+import { mailMode, verifyMail, ensureMail, mailStatus } from './email/transport.js';
 import { startImapPoller } from './email/inbound.js';
 import { parserName } from './parser/index.js';
 import { checkGeminiKeys, geminiStatus, geminiConfigured } from './parser/gemini.js';
 import { buildWorkbook, sampleGuests } from './template.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-openDb(process.env.DB_FILE || path.join(root, 'data/rsvp.db'));
+// On Vercel only /tmp is writable, and it is wiped when the function goes cold.
+const ON_VERCEL = Boolean(process.env.VERCEL);
+openDb(process.env.DB_FILE || (ON_VERCEL ? '/tmp/rsvp.db' : path.join(root, 'data/rsvp.db')));
+
+// Provider checks (Resend/SMTP, Gemini) run once per server start; every request waits for them,
+// so nothing is ever sent through an unchecked provider.
+const ready = verifyMail().then((s) => {
+  console.log(`[mail] sending via ${s.mode}${s.testRecipient && s.mode !== 'mock' ? ` (test mode: every email goes to ${s.testRecipient})` : ''}` +
+    ` | resend: ${s.resend.status}${s.resend.detail ? ' - ' + s.resend.detail : ''} | smtp: ${s.smtp.status}${s.smtp.detail ? ' - ' + s.smtp.detail : ''}`);
+  if (s.smtp.status === 'ok' && !ON_VERCEL) startImapPoller((m) => handleInbound(m).then(() => dispatch()));
+  if (geminiConfigured()) return checkGeminiKeys({ force: true }).then((g) => console.log('[gemini] key check:', g.keys.map((k) => `${k.key}: ${k.status}`).join(', ')));
+}).catch((e) => console.error('[startup]', e));
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
+// Serverless has no background timer, so the scheduler also runs on every API request
+// (the open dashboard polls every 1.5 s, which keeps reminders and follow-ups moving).
+app.use(async (req, _res, next) => {
+  await ready;
+  await ensureMail();
+  if (req.path.startsWith('/api/') || req.path.startsWith('/rsvp/')) {
+    try { tick(); } catch (e) { console.error('[tick]', e); }
+    await dispatch();
+  }
+  next();
+});
 app.use(express.static(path.join(root, 'public')));
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 const demoControls = () => mailMode() === 'mock' || process.env.DEMO_CONTROLS === 'true';
@@ -44,7 +66,7 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ status: 'rejected', errors: ['No file was uploaded.'], warnings: [] });
   const v = await validateWorkbook(req.file.buffer, req.file.originalname);
   const r = createEvent(v, req.file.originalname, { minuteMs: req.body.minuteMs });
-  dispatch();
+  await dispatch(); // serverless can freeze after the response, so send first
   res.status(v.ok ? 201 : 422).json({
     ...r,
     errors: v.errors,
@@ -167,7 +189,7 @@ app.post('/api/rsvp/:token', async (req, res) => {
   if (!text.trim()) return res.status(400).json({ error: 'Please write a few words first.' });
   if (g.event_status !== 'running') return res.json({ kind: 'late', message: 'RSVPs for this event have closed. Please get in touch with your host directly.' });
   const r = await handleInbound({ from: g.email, subject: `[${g.event_code}] [${g.guest_code}] RSVP page`, body: text, guestId: g.id, messageId: `<rsvp.${Date.now()}.${Math.random().toString(36).slice(2)}@mehfil>` });
-  dispatch();
+  await dispatch();
   const a = r.outcome?.action;
   const msg = {
     attending: r.outcome?.party_size > 1 ? `Yay! We've saved a spot for all ${r.outcome.party_size} of you. Your seat is confirmed once RSVPs close.` : "Yay! We're so happy you're coming. Your seat is confirmed once RSVPs close.",
@@ -186,17 +208,11 @@ app.post('/api/rsvp/:token', async (req, res) => {
 app.get(/^\/(?!api).*/, (_req, res) => res.sendFile(path.join(root, 'public/index.html')));
 
 // Scheduler + outbox: state lives in SQLite, so a restart resumes safely (M9).
-setInterval(() => { try { tick(); } catch (e) { console.error('[tick]', e); } dispatch(); }, 1000);
-// Test each mail provider before using it; read a Gmail inbox only if its login works.
-verifyMail().then((s) => {
-  console.log(`[mail] sending via ${s.mode}${s.testRecipient && s.mode !== 'mock' ? ` (test mode: every email goes to ${s.testRecipient})` : ''}` +
-    ` | resend: ${s.resend.status}${s.resend.detail ? ' - ' + s.resend.detail : ''} | smtp: ${s.smtp.status}${s.smtp.detail ? ' - ' + s.smtp.detail : ''}`);
-  if (s.smtp.status === 'ok') startImapPoller((m) => handleInbound(m).then(() => dispatch()));
-});
+if (!ON_VERCEL) setInterval(() => { try { tick(); } catch (e) { console.error('[tick]', e); } dispatch(); }, 1000);
 
 const port = Number(process.env.PORT || 3000);
-app.listen(port, () => {
+export default app;
+if (!ON_VERCEL) app.listen(port, () => {
   console.log(`Mehfil running on http://localhost:${port}  (mail: ${mailMode()}, parser: ${parserName()})`);
-  if (geminiConfigured()) checkGeminiKeys({ force: true }).then((s) => console.log('[gemini] key check:', s.keys.map((k) => `${k.key}: ${k.status}`).join(', ')));
   if (!fs.existsSync(path.join(root, '.env'))) console.log('Tip: copy .env.example to .env to configure SMTP/IMAP and the Claude API key.');
 });

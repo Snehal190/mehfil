@@ -31,7 +31,7 @@ export const fromAddress = () => (fromHeader().match(/<([^>]+)>/)?.[1] || fromHe
 async function checkResend() {
   if (!resendConfigured()) return { status: 'off' };
   try {
-    const r = await fetch('https://api.resend.com/domains', { headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}` }, signal: AbortSignal.timeout(10_000) });
+    const r = await fetch('https://api.resend.com/domains', { headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}` }, signal: AbortSignal.timeout(15_000) });
     if (r.ok) return { status: 'ok', detail: 'Resend key accepted' };
     const body = await r.json().catch(() => ({}));
     // A "sending access" key can't list domains, but it is a valid key.
@@ -65,8 +65,17 @@ async function checkSmtp() {
   }
 }
 
+let lastCheck = 0;
 export async function verifyMail() {
   checks = { resend: await checkResend(), smtp: await checkSmtp() };
+  lastCheck = Date.now();
+  return mailStatus();
+}
+// A network blip during the check (e.g. a serverless cold start) shouldn't leave the app in
+// practice mode: re-check at most every 15 s while a configured provider is failing on the network.
+export async function ensureMail() {
+  const netFail = (c) => c.status === 'failed' && /^Network/.test(c.detail || '');
+  if ((netFail(checks.resend) || netFail(checks.smtp)) && Date.now() - lastCheck > 15_000) await verifyMail();
   return mailStatus();
 }
 

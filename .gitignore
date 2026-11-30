@@ -6,3 +6,5 @@ data
 .DS_Store
 .claude/settings.local.json
 samples/mehfil_*.xlsx
+.vercel
+.env*

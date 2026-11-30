@@ -8,7 +8,9 @@ const ev = (e) => e.name || e.event_code;
 const first = (g) => (g.name ? g.name.split(' ')[0] : '');
 const hi = (g) => (g.name ? `Dear ${first(g)},` : 'Hello,');
 const gsub = (e, g, text) => `[${e.event_code}] [${g.guest_code}] ${text}`;
-const PUBLIC_URL = () => (process.env.PUBLIC_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, '');
+const PUBLIC_URL = () => (process.env.PUBLIC_URL
+  || (process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`)
+  || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, '');
 const rsvpUrl = (g) => (g.rsvp_token ? `${PUBLIC_URL()}/rsvp/${g.rsvp_token}` : null);
 const ist = (t) => new Date(t).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 const h = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
