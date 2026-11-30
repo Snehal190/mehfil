@@ -421,3 +421,5 @@ pre.report { font-family: var(--mono); font-size: 13px; background: var(--ink); 
 .rules-slider { gap: .7rem; }
 .rules-slider input[type=range] { flex: 0 0 110px; width: 110px; min-width: 0; max-width: 110px; height: 4px; }
 .rules-count { font-size: 12px; padding: .2rem .6rem; }
+.d-loading { min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: .4rem; }
+.d-spinner { font-size: 2.4rem; color: var(--gold); animation: twinkle 1.4s var(--ease) infinite; }

@@ -18,7 +18,14 @@ const resendConfigured = () => Boolean(process.env.RESEND_API_KEY);
 const smtpConfigured = () => Boolean(process.env.SMTP_HOST && process.env.SMTP_PASS);
 export const testRecipient = () => (process.env.TEST_RECIPIENT || '').trim().toLowerCase() || null;
 
-export const mailMode = () => (checks.resend.status === 'ok' ? 'resend' : checks.smtp.status === 'ok' ? 'smtp' : 'mock');
+// 'pending' while a configured provider hasn't been checked yet: nothing is delivered
+// (not even "sent" in practice mode) until we know which provider to use.
+export const mailMode = () => {
+  if (checks.resend.status === 'ok') return 'resend';
+  if (checks.smtp.status === 'ok') return 'smtp';
+  if ((resendConfigured() && checks.resend.status === 'unchecked') || (smtpConfigured() && checks.smtp.status === 'unchecked')) return 'pending';
+  return 'mock';
+};
 export const mailStatus = () => ({ mode: mailMode(), testRecipient: testRecipient(), resend: checks.resend, smtp: checks.smtp });
 
 // The From line. Resend can't send "from" a gmail.com address, so it has its own
@@ -83,6 +90,7 @@ class RetryLater extends Error { constructor(m) { super(m); this.retryLater = tr
 
 export async function deliver(msg) {
   const mode = mailMode();
+  if (mode === 'pending') throw new RetryLater('mail provider still being checked');
   if (mode === 'mock') return { ok: true };
   const realTo = msg.to_addr;
   const to = testRecipient() || realTo;

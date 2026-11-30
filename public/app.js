@@ -186,10 +186,11 @@ let data = null;
 let pollTimer = null;
 let celebrated = null;
 let lastComing = null;
+let failures = 0;
 
 function openEvent(id) {
-  current = id; lastComing = null;
-  $('#detail').innerHTML = '';
+  current = id; lastComing = null; failures = 0;
+  $('#detail').innerHTML = `<div class="d-loading"><div class="d-spinner" aria-hidden="true">✦</div><p class="d-title" style="font-size:2rem">Opening your gathering…</p><p class="muted">This can take a few seconds the first time.</p></div>`;
   $('#drawer').hidden = false;
   document.body.style.overflow = 'hidden';
   refresh(true);
@@ -208,8 +209,20 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#dra
 async function refresh(first = false) {
   if (!current) return;
   const id = current;
-  const d = await api(`/api/events/${id}`).catch(() => null);
-  if (!d || id !== current) return;
+  let notFound = false;
+  const d = await fetch(`/api/events/${id}`).then(async (r) => { if (r.status === 404) notFound = true; return r.ok ? r.json() : null; }).catch(() => null);
+  if (id !== current) return;
+  if (!d) {
+    failures++;
+    if (!$('#dShell') && (notFound || failures >= 8)) {
+      $('#detail').innerHTML = `<div class="d-loading"><p class="d-title" style="font-size:2rem">${notFound ? 'This gathering isn’t here anymore.' : 'We couldn’t open this gathering.'}</p>
+        <p class="muted">${notFound ? 'The live demo site clears its data after it has been idle for a while. Upload your guest list again to start fresh.' : 'Please check your connection and try again.'}</p>
+        <button class="btn-ghost" data-close>Back to gatherings</button></div>`;
+      clearInterval(pollTimer);
+    }
+    return;
+  }
+  failures = 0;
   data = d;
   if (first || !$('#dShell')) renderShell(d);
   renderLive(d);
