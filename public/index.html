@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mehfil · Every guest, celebrated</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <a href="#top" class="logo">Mehfil</a>
+    <nav class="nav">
+      <a href="#invite">Invite</a>
+      <a href="#upload">Upload</a>
+      <a href="#events">Who's coming</a>
+      <a href="#capabilities">How it works</a>
+    </nav>
+    <span class="header-spacer" aria-hidden="true"></span>
+  </header>
+
+  <main id="top">
+    <!-- HERO -->
+    <section class="hero">
+      <div class="mesh"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></div>
+      <div class="bunting" aria-hidden="true"></div>
+      <div class="confetti-float" aria-hidden="true"></div>
+      <div class="hero-inner">
+        <p class="label light">Gather your people</p>
+        <h1 class="hero-title">Every guest,<br /><em>celebrated.</em></h1>
+        <p class="hero-sub">Send one heartfelt invitation to everyone you'd love to see. We'll gently nudge the quiet ones and keep a live headcount, so you know exactly who'll be in the room, and who to save a seat for.</p>
+      </div>
+      <div class="wave-container">
+        <div class="wave-curve"></div>
+        <a href="#invite" class="initialize pulse">Begin <span class="spark">✦</span></a>
+      </div>
+    </section>
+
+    <!-- INVITATION -->
+    <section id="invite" class="section">
+      <div class="split invite-split">
+        <div class="reveal">
+          <p class="label">00 / The invitation</p>
+          <h2 class="h2">An invitation that feels like <em>a hug.</em></h2>
+          <p class="muted">Every guest gets a personal note telling them how much their presence would mean. They just reply in their own words. Tap the envelope.</p>
+          <button type="button" class="btn-ghost" id="resealBtn" hidden>Seal it again</button>
+        </div>
+        <div class="envelope-stage reveal">
+          <div class="envelope" id="heroEnvelope" tabindex="0" role="button" aria-label="Tap to open the invitation">
+            <div class="env-back"></div>
+            <div class="env-letter">
+              <div class="letter-inner">
+                <p class="label">psst… this one's for you</p>
+                <h3 class="letter-title">Annual Client <em>Dinner</em></h3>
+                <p class="letter-warm">There's a chair with your name on it, a story only you can tell, and a room that won't quite glow without you.</p>
+                <ol class="letter-qs"><li>Coming? (please say yes)</li><li>Bringing someone? How many of you?</li><li>Anything you don't eat?</li></ol>
+                <p class="letter-foot">Just hit reply, any words will do ✦</p>
+              </div>
+            </div>
+            <div class="env-front"><span class="env-to">For: Neha Joshi</span></div>
+            <div class="env-flap"></div>
+            <div class="env-seal">M</div>
+          </div>
+          <p class="env-hint label">Tap to open</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- UPLOAD -->
+    <section id="upload" class="section">
+      <div class="split">
+        <div class="reveal">
+          <p class="label">01 / Your guest list</p>
+          <h2 class="h2">Who would you love <em>to see?</em></h2>
+          <p class="muted">Drop in one Excel file: a guest sheet (guest_id, name, email, vip) and an event sheet (event_id, event_name, venue_capacity, host_email, reminder_gap_minutes, rsvp_window_minutes). If anything looks off, we'll tell you before a single invitation goes out.</p>
+          <div class="links">
+            <a class="arrow-link" href="/api/template">Blank guest list template <span>→</span></a>
+            <a class="arrow-link" href="/api/sample?guests=20&capacity=12">Sample list to try it out <span>→</span></a>
+          </div>
+          <p class="muted link-help">The sample has 20 made-up guests and only 12 seats, so you can see the waitlist and VIP rules in action.</p>
+          <div>
+          </div>
+        </div>
+        <form id="uploadForm" class="upload-card reveal">
+          <label class="drop" id="drop">
+            <input type="file" id="file" name="file" accept=".xlsx" hidden />
+            <span class="drop-orb"></span>
+            <span class="drop-title" id="dropTitle">Choose or drop your guest list</span>
+            <span class="label">[ guest sheet ] [ event sheet ]</span>
+          </label>
+          <button class="btn-primary" type="submit" id="uploadBtn" disabled>Send the invitations</button>
+          <div id="uploadResult" class="result" aria-live="polite"></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- EVENTS -->
+    <section id="events" class="section">
+      <div class="section-head reveal">
+        <p class="label">02 / Who's coming</p>
+        <h2 class="h2">Your live <em>headcount.</em></h2>
+      </div>
+      <div class="grid" id="eventGrid"></div>
+      <p class="muted empty" id="noEvents" hidden>No gatherings yet. Upload a guest list to begin.</p>
+    </section>
+
+    <!-- CAPABILITIES -->
+    <section id="capabilities" class="section">
+      <div class="split caps">
+        <div class="sticky reveal">
+          <p class="label">03 / How it works</p>
+          <h2 class="h2">Thoughtful, <em>every step</em></h2>
+          <p class="muted">Mehfil looks after the little things, so every guest feels welcome and your host gets one number they can trust.</p>
+          <a class="arrow-link" href="#decisions">See the rulebook <span>→</span></a>
+        </div>
+        <div class="accordion" id="accordion"></div>
+      </div>
+      <div id="decisions" class="decisions reveal"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-glow"></div>
+    <blockquote class="quote">“A gathering is only as warm as the people in it. <em>We make sure there's a seat for each of them.</em>”</blockquote>
+    <div class="footer-grid">
+      <div><p class="label light">Mehfil</p><p>Made with love in Pune</p></div>
+      <div><p class="label light">Promise</p><p>We only ever write to your guests and your host.<br />Never to the caterer.</p></div>
+      <div><p class="label light">Mail</p><p id="footerSys">—</p></div>
+    </div>
+    <p class="copyright">© 2026 Mehfil · Every guest, celebrated</p>
+  </footer>
+
+  <!-- EVENT DETAIL -->
+  <div class="drawer" id="drawer" hidden>
+    <div class="drawer-backdrop" data-close></div>
+    <article class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+      <button class="close" data-close aria-label="Close">×</button>
+      <div id="detail"></div>
+    </article>
+  </div>
+
+  <dialog id="mailDialog" class="mail-dialog">
+    <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+    <div id="mailView"></div>
+  </dialog>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

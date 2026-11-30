@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mehfil · Your invitation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Playfair+Display:ital,wght@0,400;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    body { min-height: 100vh; background: #26141b; display: grid; place-items: center; padding: 24px 16px; position: relative; overflow-x: hidden; }
+    .rsvp-card { position: relative; z-index: 2; width: min(560px, 100%); background: var(--cream); border-radius: 1.5rem; padding: clamp(24px, 5vw, 44px); box-shadow: 0 40px 80px -30px rgba(0,0,0,.5); background-image: radial-gradient(circle at 100% 0, rgba(232,185,49,.16), transparent 40%), radial-gradient(circle at 0 100%, rgba(244,114,182,.14), transparent 45%); }
+    .rsvp-card h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(2rem, 6vw, 2.8rem); line-height: 1; margin: 0 0 1rem; }
+    .rsvp-card .warm { color: #5b4a50; margin: 0 0 1.5rem; }
+    .quick { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+    .quick button { border: 1px solid #f9d3df; background: #fff; border-radius: 999px; padding: .55rem 1rem; font: inherit; font-size: 14px; cursor: pointer; transition: all .4s var(--ease); }
+    .quick button:hover { background: var(--blush); border-color: var(--indigo); }
+    textarea { width: 100%; min-height: 110px; font: inherit; border: 1px solid var(--line); border-radius: .9rem; padding: .8rem 1rem; resize: vertical; background: #fff; }
+    textarea:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(194,85,122,.15); }
+    .send { width: 100%; margin-top: 1rem; }
+    .answer { margin-top: 1.4rem; border-radius: 1rem; padding: 1rem 1.2rem; background: var(--blush); font-family: var(--serif); font-size: 1.25rem; line-height: 1.35; }
+    .answer:empty { display: none; }
+    .small { font-size: 12.5px; color: var(--n500); margin: 1rem 0 0; }
+    .mehfil { font-family: var(--serif); font-style: italic; font-weight: 700; color: #f2bf1d; font-size: 1.4rem; text-align: center; position: relative; z-index: 2; margin: 0 0 1rem; }
+    .wrap { display: flex; flex-direction: column; align-items: center; }
+  </style>
+</head>
+<body>
+  <div class="confetti-float" aria-hidden="true"></div>
+  <div class="wrap">
+    <p class="mehfil">Mehfil</p>
+    <main class="rsvp-card" id="card">
+      <p class="label">Loading your invitation…</p>
+    </main>
+  </div>
+  <script type="module">
+    const $ = (s) => document.querySelector(s);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const token = location.pathname.split('/').pop();
+    const PARTY = ['#f6b6cb', '#e47fa2', '#e8b931', '#fdba74', '#fcfbf9', '#c2557a'];
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduced) $('.confetti-float').innerHTML = Array.from({ length: 22 }, () => `<i style="left:${rnd(0, 100)}%;background:${PARTY[Math.floor(rnd(0, 6))]};animation-duration:${rnd(9, 18)}s;animation-delay:${-rnd(0, 18)}s"></i>`).join('');
+    function burst() {
+      if (reduced) return;
+      const layer = document.createElement('div'); layer.className = 'burst-layer'; document.body.appendChild(layer);
+      const r = $('#card').getBoundingClientRect();
+      for (let i = 0; i < 90; i++) {
+        const p = document.createElement('i'); p.style.left = `${r.left + r.width / 2}px`; p.style.top = `${r.top + 40}px`; p.style.background = PARTY[i % 6]; layer.appendChild(p);
+        const ang = rnd(-Math.PI * .95, -Math.PI * .05), v = rnd(180, 420), dx = Math.cos(ang) * v, dy = Math.sin(ang) * v;
+        p.animate([{ transform: 'translate(-50%,-50%)', opacity: 1 }, { transform: `translate(${dx}px,${dy}px) rotate(400deg)`, opacity: 1, offset: .55 }, { transform: `translate(${dx * 1.2}px,${dy + 380}px) rotate(800deg)`, opacity: 0 }], { duration: rnd(1400, 2200), easing: 'cubic-bezier(0.22,1,0.36,1)', fill: 'forwards' });
+      }
+      setTimeout(() => layer.remove(), 2400);
+    }
+
+    const info = await fetch(`/api/rsvp/${token}`).then((r) => r.json()).catch(() => ({ error: 'Could not load your invitation.' }));
+    if (info.error) {
+      $('#card').innerHTML = `<h1>Oh no.</h1><p class="warm">${esc(info.error)}</p>`;
+    } else if (!info.open) {
+      $('#card').innerHTML = `<p class="label">${esc(info.eventName)}</p><h1>RSVPs have closed.</h1><p class="warm">Please get in touch with your host directly. We hope to see you soon!</p>`;
+    } else {
+      const askCount = info.awaiting === 'party_size';
+      $('#card').innerHTML = `
+        <p class="label">You're invited · ${esc(info.eventName)}</p>
+        <h1>${info.firstName ? `Dear ${esc(info.firstName)},<br>` : ''}<em>${askCount ? 'how many of you?' : 'will you join us?'}</em></h1>
+        <p class="warm">${askCount ? 'We can\'t wait to see you! How many of you will there be in total, including you? Any dietary needs?' : 'Your presence would make the evening so much brighter. Tell us in your own words, in English or Hindi: are you coming, how many of you, and any dietary needs?'}</p>
+        <div class="quick">${(askCount ? ['Just me', '2 of us', '3 of us', '4 of us'] : ["Yes, I'll be there!", 'Yes, with my partner', "Sorry, I can't make it", 'हाँ, मैं आऊँगा']).map((t) => `<button type="button">${esc(t)}</button>`).join('')}</div>
+        <label class="label" for="txt" style="display:block;margin:.5rem 0 .4rem">Or write your reply</label>
+        <textarea id="txt" placeholder="e.g. Yes! Coming with my wife, we're both vegetarian"></textarea>
+        <button class="btn-primary send" id="send">Send my reply</button>
+        <div class="answer" id="answer" aria-live="polite"></div>
+        <p class="small">Changed your mind later? Just come back to this page and reply again before RSVPs close.</p>`;
+      document.querySelectorAll('.quick button').forEach((b) => b.addEventListener('click', () => { $('#txt').value = b.textContent; $('#txt').focus(); }));
+      $('#send').addEventListener('click', async () => {
+        const text = $('#txt').value.trim();
+        if (!text) { $('#answer').textContent = 'Please write a few words first.'; return; }
+        $('#send').disabled = true; $('#send').textContent = 'Sending…';
+        const r = await fetch(`/api/rsvp/${token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) }).then((x) => x.json()).catch(() => ({ message: 'Something went wrong. Please try again.' }));
+        $('#answer').textContent = r.message || r.error;
+        if (r.action === 'attending' || r.action === 'count_guest_only') burst();
+        $('#send').disabled = false; $('#send').textContent = r.ask ? 'Send my answer' : 'Update my reply';
+        if (r.ask) $('#txt').value = '';
+      });
+    }
+  </script>
+</body>
+</html>
