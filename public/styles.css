@@ -416,3 +416,8 @@ pre.report { font-family: var(--mono); font-size: 13px; background: var(--ink); 
 .rules-slider { display: flex; align-items: center; gap: 1rem; margin-top: 1.5rem; flex-wrap: wrap; }
 .rules-slider input[type=range] { flex: 1; min-width: 160px; max-width: 320px; accent-color: var(--indigo); }
 .rules-count { font-family: var(--mono); font-size: 14px; letter-spacing: .1em; color: var(--ink); background: var(--blush); border-radius: 999px; padding: .3rem .8rem; }
+.alert.sample { background: linear-gradient(135deg, #fffaf0, #fdeef3); border: 1px solid #f6d58a; color: #5b4a50; }
+/* small rules slider */
+.rules-slider { gap: .7rem; }
+.rules-slider input[type=range] { flex: 0 0 110px; width: 110px; min-width: 0; max-width: 110px; height: 4px; }
+.rules-count { font-size: 12px; padding: .2rem .6rem; }

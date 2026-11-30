@@ -101,6 +101,7 @@ const AFTER_CLOSE_KINDS = new Set(['waitlist', 'report', 'escalation', 'vip_aler
 export function sendBlocker(d, m) {
   const e = m.event_id ? getEvent(d, m.event_id) : null;
   if (!e) return 'no event';
+  if (e.is_sample) return 'sample event: nothing is ever sent';
   // Recipient allowlist: only this event's host and its guests, ever (never a caterer,
   // never an address someone typed into a reply).
   const allowed = new Set([e.host_email, ...guestsOf(d, e.id).map((g) => g.email)].filter(Boolean));

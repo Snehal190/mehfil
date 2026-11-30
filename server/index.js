@@ -12,6 +12,7 @@ import { startImapPoller } from './email/inbound.js';
 import { parserName } from './parser/index.js';
 import { checkGeminiKeys, geminiStatus, geminiConfigured } from './parser/gemini.js';
 import { buildWorkbook, sampleGuests } from './template.js';
+import { seedSampleIfEmpty } from './sample.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // On Vercel only /tmp is writable, and it is wiped when the function goes cold.
@@ -25,7 +26,7 @@ const ready = verifyMail().then((s) => {
     ` | resend: ${s.resend.status}${s.resend.detail ? ' - ' + s.resend.detail : ''} | smtp: ${s.smtp.status}${s.smtp.detail ? ' - ' + s.smtp.detail : ''}`);
   if (s.smtp.status === 'ok' && !ON_VERCEL) startImapPoller((m) => handleInbound(m).then(() => dispatch()));
   if (geminiConfigured()) return checkGeminiKeys({ force: true }).then((g) => console.log('[gemini] key check:', g.keys.map((k) => `${k.key}: ${k.status}`).join(', ')));
-}).catch((e) => console.error('[startup]', e));
+}).then(() => seedSampleIfEmpty()).catch((e) => console.error('[startup]', e));
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -78,7 +79,8 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
 
 function summarize(e, d) {
   const guests = d.prepare('SELECT * FROM guests WHERE event_id = ? ORDER BY row_order').all(e.id);
-  const tally = { invited: guests.length, attending: 0, declined: 0, unclear: 0, pending: 0, seatsWanted: 0 };
+  const tally = { invited: guests.length, attending: 0, declined: 0, unclear: 0, pending: 0, seatsWanted: 0,
+    finalSeats: guests.reduce((s, g) => s + (g.final_status === 'ATTENDING' ? g.final_count : 0), 0) };
   for (const g of guests) {
     if (g.state === 'attending') { tally.attending++; tally.seatsWanted += g.party_size; }
     else if (g.state === 'declined') tally.declined++;

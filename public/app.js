@@ -158,16 +158,17 @@ async function loadEvents() {
   const html = events.map((e, i) => {
     const [bg, orb] = e.status === 'rejected' ? ['#fee2e2', '#f87171'] : TINTS[i % TINTS.length];
     const t = e.tally;
-    const coming = Math.min(t.seatsWanted, e.capacity || t.seatsWanted);
+    const seats = e.status === 'closed' ? t.finalSeats : t.seatsWanted;
+    const coming = Math.min(seats, e.capacity || seats);
     const face = e.status === 'rejected' ? '' : `<span class="card-face">${moodFor(e.capacity ? coming / e.capacity : 0)[1]}</span>`;
     const stats = e.status === 'rejected'
       ? `<div class="stat"><div class="n">${e.errors.length}</div><div class="l">things to fix</div></div>`
-      : `<div class="stat"><div class="n">${t.seatsWanted}<small style="font-size:.45em">/${e.capacity}</small></div><div class="l">coming</div></div>
+      : `<div class="stat"><div class="n">${seats}<small style="font-size:.45em">/${e.capacity}</small></div><div class="l">${e.status === 'closed' ? 'final headcount' : 'coming'}</div></div>
          <div class="stat"><div class="n">${t.declined}</div><div class="l">can't make it</div></div>
          <div class="stat"><div class="n">${t.pending + t.unclear}</div><div class="l">waiting</div></div>`;
     return `<div class="card-wrap reveal in" tabindex="0" data-id="${e.id}">
       <div class="card"><div class="card-bg" style="background:${bg}"><div class="card-orb" style="background:${orb}"></div></div>
-        <span class="card-status">${statusLabel(e)}</span>${face}
+        <span class="card-status">${e.is_sample ? 'Sample · ' : ''}${statusLabel(e)}</span>${face}
         <div class="card-stats">${stats}</div>
         <span class="pill-view">View</span></div>
       <div class="card-meta"><h3>${esc(e.name || e.file_name || 'Untitled')}</h3>
@@ -268,10 +269,11 @@ function renderLive(e) {
   ].join('');
 
   const alerts = [];
+  if (e.is_sample) alerts.push(`<div class="alert sample"><strong>✨ Sample gathering.</strong> This shows what a finished event looks like, with made-up guests and replies. No emails were sent for it. Upload your own guest list to start a real one.</div>`);
   if (e.status === 'rejected') {
     alerts.push(`<div class="alert bad"><strong>A few things need fixing. No invitations went out.</strong><ol>${e.errors.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>${e.messages.some((m) => m.kind === 'rejection') ? 'We emailed the host this list.' : '<strong>We could not email the host</strong>, so this screen is the only notice.'}</div>`);
   }
-  if (e.warnings.length) alerts.push(`<div class="alert warn"><strong>Worth a look</strong><ul>${e.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>`);
+  if (e.warnings.length && !e.is_sample) alerts.push(`<div class="alert warn"><strong>Worth a look</strong><ul>${e.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>`);
   $('#dAlerts').innerHTML = alerts.join('');
   if (e.status === 'rejected') {
     const rej = e.messages.find((m) => m.kind === 'rejection');

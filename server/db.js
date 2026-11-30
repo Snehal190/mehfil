@@ -106,6 +106,7 @@ export function openDb(file = process.env.DB_FILE || 'data/rsvp.db') {
   if (!mcols.includes('html')) db.exec('ALTER TABLE messages ADD COLUMN html TEXT');
   const ecols = db.prepare('PRAGMA table_info(events)').all().map((c) => c.name);
   if (!ecols.includes('paused')) db.exec('ALTER TABLE events ADD COLUMN paused INTEGER NOT NULL DEFAULT 0');
+  if (!ecols.includes('is_sample')) db.exec('ALTER TABLE events ADD COLUMN is_sample INTEGER NOT NULL DEFAULT 0');
   if (!ecols.includes('followup_seconds')) db.exec('ALTER TABLE events ADD COLUMN followup_seconds INTEGER');
   const gcols = db.prepare('PRAGMA table_info(guests)').all().map((c) => c.name);
   if (!gcols.includes('followup_at')) db.exec('ALTER TABLE guests ADD COLUMN followup_at INTEGER');
