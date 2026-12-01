@@ -111,7 +111,9 @@ function summarize(e, d) {
 
 app.get('/api/events', (_req, res) => {
   const d = getDb();
-  const events = d.prepare('SELECT * FROM events ORDER BY id DESC LIMIT 50').all();
+  // Rejected uploads are shown once on the upload screen (and emailed to the host),
+  // not kept as gatherings on the dashboard.
+  const events = d.prepare(`SELECT * FROM events WHERE status != 'rejected' ORDER BY id DESC LIMIT 50`).all();
   res.json(events.map((e) => { const s = summarize(e, d); delete s.guests; delete s.report; return s; }));
 });
 
