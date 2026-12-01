@@ -76,7 +76,10 @@
         const text = $('#txt').value.trim();
         if (!text) { $('#answer').textContent = 'Please write a few words first.'; return; }
         $('#send').disabled = true; $('#send').textContent = 'Sending…';
-        const r = await fetch(`/api/rsvp/${token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) }).then((x) => x.json()).catch(() => ({ message: 'Something went wrong. Please try again.' }));
+        const slow = setTimeout(() => { $('#send').textContent = 'Still reading your reply…'; }, 4000);
+        const r = await fetch(`/api/rsvp/${token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(40000) })
+          .then((x) => x.json()).catch(() => ({ message: 'That took too long. Your reply may still have reached us; please check back in a minute before sending again.' }));
+        clearTimeout(slow);
         $('#answer').textContent = r.message || r.error;
         if (r.action === 'attending' || r.action === 'count_guest_only') burst();
         $('#send').disabled = false; $('#send').textContent = r.ask ? 'Send my answer' : 'Update my reply';

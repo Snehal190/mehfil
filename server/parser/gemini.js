@@ -10,7 +10,8 @@ import { DIET_CATEGORIES } from './common.js';
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const MODEL = () => process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 const OK_TTL = 10 * 60_000;       // re-test a healthy key every 10 min
-const RETRY_BAD = 30 * 60_000;    // re-test a failing (non-401) key after 30 min
+const RETRY_BAD = 2 * 60_000;     // re-test a failing (non-401) key after 2 min
+const CALL_TIMEOUT = 12_000;       // a guest is waiting on the reply page: never hold them long
 const COOLDOWN = 60_000;          // rate-limited key rests for a minute
 
 const keys = () => (process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY || '')
@@ -100,7 +101,7 @@ export async function interpretWithGemini(text, ctx = {}) {
     const r = await fetch(`${BASE}/models/${MODEL()}:generateContent`, {
       method: 'POST',
       headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(CALL_TIMEOUT),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM }] },
         contents: [{ role: 'user', parts: [{ text: buildPrompt(text, ctx) }] }],
@@ -123,7 +124,8 @@ export async function interpretWithGemini(text, ctx = {}) {
     // Take the key out of rotation so the next reply doesn't waste a call on it.
     if (r.status === 401 || r.status === 403) health.set(i, { status: 'invalid', detail: msg, checkedAt: Date.now() });
     else if (r.status === 429) health.set(i, { status: 'cooling', detail: 'Rate limited', checkedAt: Date.now(), until: Date.now() + COOLDOWN });
-    else if (r.status >= 500 || r.status === 0) health.set(i, { status: 'error', detail: msg, checkedAt: Date.now() });
+    else if (r.status === 0) { health.set(i, { status: 'error', detail: msg, checkedAt: Date.now() }); break; } // slow/unreachable: another key won't be faster
+    else if (r.status >= 500) health.set(i, { status: 'error', detail: msg, checkedAt: Date.now() });
     else break; // 400 etc: request problem, another key won't help
   }
   throw lastErr || new Error('Gemini failed');
