@@ -101,3 +101,20 @@ test('V20 wrong type and corrupt file', async () => {
   const b = await validateWorkbook(Buffer.from('garbage'), 'guests.xlsx');
   assert.ok(has(b.errors, /could not be read|password/));
 });
+
+// The EV-02 validation pack: every V file must be rejected, every W file accepted.
+import fs from 'node:fs';
+test('EV-02 validation pack: 16 bad files rejected, 3 warning files accepted', async () => {
+  const dir = new URL('./fixtures/ev02/', import.meta.url);
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.xlsx')).sort();
+  assert.equal(files.length, 19);
+  const wrong = [];
+  for (const f of files) {
+    const v = await validateWorkbook(fs.readFileSync(new URL(f, dir)), f);
+    if (v.ok !== f.startsWith('W')) wrong.push(`${f}: ${v.ok ? 'accepted' : 'rejected'} ${v.errors.join('; ')}`);
+    if (!v.ok && v.errors.length === 0) wrong.push(`${f}: rejected without a reason`);
+  }
+  const v16 = await validateWorkbook(fs.readFileSync(new URL('V16_multiple_errors.xlsx', dir)), 'V16.xlsx');
+  assert.ok(v16.errors.length >= 4, 'all problems are reported at once');
+  assert.deepEqual(wrong, []);
+});

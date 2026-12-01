@@ -8,3 +8,4 @@ data
 samples/mehfil_*.xlsx
 .vercel
 .env*
+*.zip
