@@ -8,7 +8,7 @@ import { openDb, getDb, J } from './db.js';
 import { validateWorkbook } from './validate.js';
 import { createEvent, tick, dispatch, handleInbound, advanceEvent, closeEvent, clock, setPaused } from './engine.js';
 import { mailMode, verifyMail, ensureMail, mailStatus } from './email/transport.js';
-import { startImapPoller } from './email/inbound.js';
+import { startImapPoller, makeInboxPoller, imapConfigured } from './email/inbound.js';
 import { parserName } from './parser/index.js';
 import { checkGeminiKeys, geminiStatus, geminiConfigured } from './parser/gemini.js';
 import { buildWorkbook, sampleGuests } from './template.js';
@@ -21,10 +21,23 @@ openDb(process.env.DB_FILE || (ON_VERCEL ? '/tmp/rsvp.db' : path.join(root, 'dat
 
 // Provider checks (Resend/SMTP, Gemini) run once per server start; every request waits for them,
 // so nothing is ever sent through an unchecked provider.
+// Only mail about a running event is read: its [EV-xx] tag in the subject, a reply from
+// one of its guests, or a delivery-failure notice.
+function wantedMail({ subject, from }) {
+  const d = getDb();
+  const running = d.prepare(`SELECT id, event_code FROM events WHERE status = 'running'`).all();
+  if (!running.length) return false;
+  if (/mailer-daemon|postmaster/i.test(from)) return true;
+  if (running.some((e) => e.event_code && subject.includes(`[${e.event_code}]`))) return true;
+  return Boolean(d.prepare(`SELECT 1 FROM guests g JOIN events e ON e.id = g.event_id WHERE e.status = 'running' AND g.email = ?`).get(String(from).toLowerCase()));
+}
+const onMail = (m) => handleInbound(m).then(() => dispatch());
+const pollInbox = makeInboxPoller(onMail, wantedMail);
+
 const mailReady = verifyMail().then((s) => {
   console.log(`[mail] sending via ${s.mode}${s.testRecipient && s.mode !== 'mock' ? ` (test mode: every email goes to ${s.testRecipient})` : ''}` +
     ` | resend: ${s.resend.status}${s.resend.detail ? ' - ' + s.resend.detail : ''} | smtp: ${s.smtp.status}${s.smtp.detail ? ' - ' + s.smtp.detail : ''}`);
-  if (s.smtp.status === 'ok' && !ON_VERCEL) startImapPoller((m) => handleInbound(m).then(() => dispatch()));
+  if (s.smtp.status === 'ok' && !ON_VERCEL) startImapPoller(onMail, wantedMail);
   if (geminiConfigured()) return checkGeminiKeys({ force: true }).then((g) => console.log('[gemini] key check:', g.keys.map((k) => `${k.key}: ${k.status}`).join(', ')));
 }).catch((e) => console.error('[startup]', e));
 // The sample event doesn't depend on the checks above, so pages never wait for them.
@@ -40,6 +53,9 @@ app.use(async (req, _res, next) => {
     try { tick(); } catch (e) { console.error('[tick]', e); }
     // Send queued email only once we know the provider; never hold a page for it.
     if (mailMode() !== 'pending') { await ensureMail(); await dispatch(); }
+    // Vercel has no background timer: read guest replies from the inbox while someone
+    // has the site open (throttled to once every IMAP_POLL_SECONDS).
+    if (ON_VERCEL && imapConfigured() && mailMode() === 'smtp') await pollInbox();
   }
   next();
 });

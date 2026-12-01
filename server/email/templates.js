@@ -12,6 +12,9 @@ const PUBLIC_URL = () => (process.env.PUBLIC_URL
   || (process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`)
   || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, '');
 const rsvpUrl = (g) => (g.rsvp_token ? `${PUBLIC_URL()}/rsvp/${g.rsvp_token}` : null);
+// Guests can answer by plain email when we read the inbox (Gmail SMTP + IMAP).
+const canReplyByEmail = () => Boolean(process.env.SMTP_HOST && process.env.SMTP_PASS && process.env.IMAP_HOST
+  && (String(process.env.MAIL_PROVIDER || '').toLowerCase() === 'smtp' || !process.env.RESEND_API_KEY));
 const ist = (t) => new Date(t).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 const h = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -69,7 +72,9 @@ export function inviteEmail(e, g, closesAt) {
       ],
       list: ['Will you be joining us?', 'Bringing anyone along? How many of you in total?', 'Anything you don\'t eat? (veg, Jain, vegan, allergies…)'],
       button: 'Reply to the invitation',
-      note: 'Just tap the button and answer in your own words, in English or Hindi. We\'ll confirm your seat once RSVPs close.',
+      note: canReplyByEmail()
+        ? 'Tap the button, or simply reply to this email in your own words, in English or Hindi. We\'ll confirm your seat once RSVPs close.'
+        : 'Just tap the button and answer in your own words, in English or Hindi. We\'ll confirm your seat once RSVPs close.',
     }),
   };
 }

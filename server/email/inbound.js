@@ -1,17 +1,20 @@
-// Real inbound mail: polls an IMAP inbox (e.g. Gmail) and feeds each new
-// message to the engine.
+// Real inbound mail: reads an IMAP inbox (e.g. Gmail) and feeds each new guest
+// reply to the engine. Locally it polls on a timer; on Vercel (no background
+// timers) it is polled from requests, at most once every IMAP_POLL_SECONDS.
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 
-export function startImapPoller(onMessage) {
-  if (!process.env.IMAP_HOST || !(process.env.IMAP_PASS || process.env.SMTP_PASS)) return null;
-  const every = Number(process.env.IMAP_POLL_SECONDS || 15) * 1000;
-  console.log(`[imap] watching ${process.env.IMAP_USER || process.env.SMTP_USER} for replies every ${every / 1000}s`);
-  let busy = false;
+export const imapConfigured = () => Boolean(process.env.IMAP_HOST && (process.env.IMAP_PASS || process.env.SMTP_PASS));
+
+// wanted(envelope) lets the caller skip unrelated mail (newsletters, personal email)
+// before it is downloaded: only messages for a running event are read.
+export function makeInboxPoller(onMessage, wanted = () => true) {
+  let busy = null;
   let lastUid = 0;
-  const poll = async () => {
-    if (busy) return;
-    busy = true;
+  let lastRun = 0;
+  const every = Number(process.env.IMAP_POLL_SECONDS || 15) * 1000;
+
+  async function run() {
     const client = new ImapFlow({
       host: process.env.IMAP_HOST,
       port: Number(process.env.IMAP_PORT || 993),
@@ -27,8 +30,15 @@ export function startImapPoller(onMessage) {
         // and the host may open a reply before we poll. Already-processed mail is
         // skipped by Message-ID in the engine, and we never change the inbox's flags.
         const query = lastUid ? { uid: `${lastUid + 1}:*` } : { since: new Date(Date.now() - 2 * 86400_000) };
-        const uids = (await client.search(query, { uid: true }) || []).filter((u) => u > lastUid);
-        for (const uid of uids) {
+        const uids = ((await client.search(query, { uid: true })) || []).filter((u) => u > lastUid);
+        if (!uids.length) return;
+        const keep = [];
+        for await (const m of client.fetch(uids, { uid: true, envelope: true }, { uid: true })) {
+          const env = m.envelope || {};
+          if (wanted({ subject: env.subject || '', from: env.from?.[0]?.address || '', date: env.date })) keep.push(m.uid);
+          lastUid = Math.max(lastUid, m.uid);
+        }
+        for (const uid of keep) {
           const { content } = await client.download(String(uid), undefined, { uid: true });
           const mail = await simpleParser(content);
           const headers = {};
@@ -44,7 +54,6 @@ export function startImapPoller(onMessage) {
             references: mail.references,
             date: mail.date ? mail.date.getTime() : undefined,
           });
-          lastUid = Math.max(lastUid, uid);
         }
       } finally {
         lock.release();
@@ -52,10 +61,24 @@ export function startImapPoller(onMessage) {
       await client.logout();
     } catch (e) {
       console.warn('[imap]', e.message);
-    } finally {
-      busy = false;
+      try { await client.logout(); } catch { /* already closed */ }
     }
+  }
+
+  // Runs at most once per interval; concurrent callers share the same run.
+  return async function poll({ force = false } = {}) {
+    if (busy) return busy;
+    if (!force && Date.now() - lastRun < every) return;
+    lastRun = Date.now();
+    busy = run().finally(() => { busy = null; });
+    return busy;
   };
-  poll();
-  return setInterval(poll, every);
+}
+
+export function startImapPoller(onMessage, wanted) {
+  if (!imapConfigured()) return null;
+  const poll = makeInboxPoller(onMessage, wanted);
+  console.log(`[imap] watching ${process.env.IMAP_USER || process.env.SMTP_USER} for replies`);
+  poll({ force: true });
+  return setInterval(() => poll(), 5000);
 }

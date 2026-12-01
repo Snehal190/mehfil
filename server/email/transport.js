@@ -14,9 +14,15 @@ import nodemailer from 'nodemailer';
 let transporter;
 let checks = { resend: { status: 'unchecked' }, smtp: { status: 'unchecked' } };
 
-const resendConfigured = () => Boolean(process.env.RESEND_API_KEY);
-const smtpConfigured = () => Boolean(process.env.SMTP_HOST && process.env.SMTP_PASS);
-export const testRecipient = () => (process.env.TEST_RECIPIENT || '').trim().toLowerCase() || null;
+// MAIL_PROVIDER=smtp (or resend) picks one provider even if both are configured.
+const provider = () => String(process.env.MAIL_PROVIDER || '').toLowerCase();
+const resendConfigured = () => Boolean(process.env.RESEND_API_KEY) && provider() !== 'smtp';
+const smtpConfigured = () => Boolean(process.env.SMTP_HOST && process.env.SMTP_PASS) && provider() !== 'resend';
+// TEST_RECIPIENT=off (or empty) means real mode: every guest gets their own email.
+export const testRecipient = () => {
+  const t = (process.env.TEST_RECIPIENT || '').trim().toLowerCase();
+  return !t || ['off', 'none', 'false', 'no'].includes(t) ? null : t;
+};
 
 // 'pending' while a configured provider hasn't been checked yet: nothing is delivered
 // (not even "sent" in practice mode) until we know which provider to use.

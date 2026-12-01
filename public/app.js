@@ -135,7 +135,11 @@ $('#uploadForm').addEventListener('submit', async (e) => {
     } else {
       out.className = 'result good';
       burstFrom($('#uploadBtn'), 90);
-      out.innerHTML = `<h4>Your invitations are on their way! 💌</h4><p>RSVPs close at ${new Date(r.closesAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Watch the headcount grow below.</p>${warn}`;
+      await loadConfig();
+      const off = config.mail?.mode === 'mock' || config.mail?.mode === 'pending';
+      out.innerHTML = off
+        ? `<h4>Saved, but email isn't connected yet.</h4><p>No invitations were actually sent. Connect Gmail (the App Password) and upload again. RSVPs would close at ${new Date(r.closesAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.</p>${warn}`
+        : `<h4>Your invitations are on their way! 💌</h4><p>RSVPs close at ${new Date(r.closesAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Watch the headcount grow below.</p>${warn}`;
       loadEvents();
       openEvent(r.id);
     }
@@ -214,7 +218,9 @@ async function refresh(first = false) {
   if (id !== current) return;
   if (!d) {
     failures++;
-    if (!$('#dShell') && (notFound || failures >= 8)) {
+    // On Vercel a request can briefly land on a fresh copy of the site: retry a few
+    // times before saying the gathering is gone; once it's on screen, keep showing it.
+    if (!$('#dShell') && ((notFound && failures >= 5) || failures >= 10)) {
       $('#detail').innerHTML = `<div class="d-loading"><p class="d-title" style="font-size:2rem">${notFound ? 'This gathering isn’t here anymore.' : 'We couldn’t open this gathering.'}</p>
         <p class="muted">${notFound ? 'The live demo site clears its data after it has been idle for a while. Upload your guest list again to start fresh.' : 'Please check your connection and try again.'}</p>
         <button class="btn-ghost" data-close>Back to gatherings</button></div>`;
