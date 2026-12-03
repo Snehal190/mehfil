@@ -2,6 +2,8 @@
 import ExcelJS from 'exceljs';
 
 export const GUEST_COLS = ['guest_id', 'name', 'email', 'vip'];
+// Used when the sheet gives no capacity (blank cell or no venue_capacity column).
+export const DEFAULT_CAPACITY = 60;
 export const EVENT_COLS = [
   'event_id', 'event_name', 'venue_capacity', 'host_email',
   'reminder_gap_minutes', 'rsvp_window_minutes',
@@ -113,7 +115,8 @@ export async function validateWorkbook(buffer, fileName = 'upload.xlsx') {
   if (!event) {
     errors.push('The event sheet is missing (expected columns: ' + EVENT_COLS.join(', ') + ').'); // V2
   } else {
-    const missing = EVENT_COLS.filter((c) => !(c in event.headers));
+    // venue_capacity is optional: without it, the default capacity is used.
+    const missing = EVENT_COLS.filter((c) => c !== 'venue_capacity' && !(c in event.headers));
     if (missing.length) errors.push(`Event sheet is missing column(s): ${missing.join(', ')}.`); // V17
     if (event.rows.length === 0) errors.push('Event sheet has no event row. It needs exactly one.'); // V16
     else if (event.rows.length > 1) errors.push(`Event sheet has ${event.rows.length} event rows. It must have exactly one.`);
@@ -123,11 +126,12 @@ export async function validateWorkbook(buffer, fileName = 'upload.xlsx') {
       ev = {
         event_code: t('event_id'),
         name: t('event_name'),
-        capacity: intStrict(t('venue_capacity')),
+        capacity: t('venue_capacity') === '' ? DEFAULT_CAPACITY : intStrict(t('venue_capacity')),
         host_email: cleanEmail(t('host_email')),
         gap: intStrict(t('reminder_gap_minutes')),
         window: intStrict(t('rsvp_window_minutes')),
       };
+      if (t('venue_capacity') === '') warnings.push(`No venue_capacity in the sheet, so the default of ${DEFAULT_CAPACITY} seats is used.`);
       if (!ev.event_code) errors.push('event_id is blank. Every email subject needs it, e.g. [EV-01].'); // V15
       if (!ev.name) warnings.push('event_name is blank. Emails will use the event ID instead.');
       if (!ev.host_email) errors.push('host_email is blank. The system has no one to report to.'); // V5

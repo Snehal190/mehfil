@@ -118,3 +118,20 @@ test('EV-02 validation pack: 16 bad files rejected, 3 warning files accepted', a
   assert.ok(v16.errors.length >= 4, 'all problems are reported at once');
   assert.deepEqual(wrong, []);
 });
+
+test('no capacity in the sheet -> default 60 with a warning; 0, negative, text still rejected', async () => {
+  const blank = await validateWorkbook(await buildWorkbook({ event: ['EV-1', 'D', '', 'h@example.com', 15, 45] }), 'x.xlsx');
+  assert.equal(blank.ok, true, blank.errors.join('; '));
+  assert.equal(blank.event.capacity, 60);
+  assert.ok(has(blank.warnings, /default of 60 seats/));
+  const wb = new ExcelJS.Workbook();
+  const g = wb.addWorksheet('Guests'); g.addRow(['guest_id', 'name', 'email', 'vip']); g.addRow(['G1', 'a', 'a@example.com', 'No']);
+  const e = wb.addWorksheet('Event'); e.addRow(['event_id', 'event_name', 'host_email', 'reminder_gap_minutes', 'rsvp_window_minutes']); e.addRow(['EV', 'D', 'h@example.com', 5, 10]);
+  const noCol = await validateWorkbook(Buffer.from(await wb.xlsx.writeBuffer()), 'x.xlsx');
+  assert.equal(noCol.ok, true, noCol.errors.join('; '));
+  assert.equal(noCol.event.capacity, 60);
+  for (const bad of [0, -5, 'sixty', 12.5]) {
+    const v = await validateWorkbook(await buildWorkbook({ event: ['EV-1', 'D', bad, 'h@example.com', 15, 45] }), 'x.xlsx');
+    assert.ok(has(v.errors, /venue_capacity/), `capacity ${bad} should be rejected`);
+  }
+});
