@@ -178,9 +178,11 @@ export function waitlistEmail(e, g, partySize, seated = 0) {
         `Thank you so much for wanting to bring everyone. So many people said yes that ${ev(e)} is now full.`,
         `We've confirmed ${seated} of your ${partySize} seats. The other ${waiting} ${waiting === 1 ? 'is' : 'are'} on the waitlist, and we will let you know soon if more places open up.`,
         `Please only bring ${seated === 1 ? 'yourself' : `${seated} people in total, including you,`} unless the host confirms more.`,
+        'Our host will get in touch with you.',
       ] : [
         `Thank you so much for wanting to be there. So many people said yes that ${ev(e)} is now full, so your seat${partySize > 1 ? 's are' : ' is'} not confirmed yet.`,
         `You're on the waitlist${partySize > 1 ? ` (party of ${partySize})` : ''}, and we will let you know soon if a place opens up. Please don't come to the venue unless the host confirms a place for you.`,
+        'Our host will get in touch with you.',
         "We're sorry, and we hope to celebrate with you very soon.",
       ],
     }),

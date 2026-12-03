@@ -179,6 +179,8 @@ test('W2/W4/W5: VIPs first, then reply order; every seat used; the edge party is
   assert.match(out('waitlist', 'g2@example.com')[0].subject, /1 confirmed, 3 on the waitlist/);
   assert.match(out('waitlist', 'g4@example.com')[0].subject, /You're on the waitlist/);
   assert.match(out('waitlist', 'g4@example.com')[0].body, /we will let you know soon/);
+  assert.match(out('waitlist', 'g4@example.com')[0].body, /Our host will get in touch with you\./);
+  assert.match(out('waitlist', 'g2@example.com')[0].body, /Our host will get in touch with you\./);
 });
 
 test('over capacity by 15: the edge party gets 15 on the waitlist (your example: 75 wanted, 60 seats)', async () => {
