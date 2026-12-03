@@ -288,6 +288,8 @@ function renderLive(e) {
   ].join('');
 
   const alerts = [];
+  const unsent = !e.is_sample && e.messages.filter((m) => m.direction === 'out' && m.status === 'practice').length;
+  if (unsent) alerts.push(`<div class="alert bad"><strong>Email isn't connected, so ${unsent} email${unsent > 1 ? 's were' : ' was'} NOT actually sent.</strong> Mehfil is in practice mode: it recorded what it would send, but nothing reached anyone's inbox. Connect Gmail (the App Password), then upload the guest list again.</div>`);
   if (e.is_sample) alerts.push(`<div class="alert sample"><strong>✨ Sample gathering.</strong> This shows what a finished event looks like, with made-up guests and replies. No emails were sent for it. Upload your own guest list to start a real one.</div>`);
   if (e.status === 'rejected') {
     alerts.push(`<div class="alert bad"><strong>A few things need fixing. No invitations went out.</strong><ol>${e.errors.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>${e.messages.some((m) => m.kind === 'rejection') ? 'We emailed the host this list.' : '<strong>We could not email the host</strong>, so this screen is the only notice.'}</div>`);
@@ -375,6 +377,10 @@ function renderLive(e) {
   };
   const notRow = (g) => personRow(g, (g.unclear_final || (final && g.state === 'unclear')) && g.last_reply ? `${esc(notComingReason(g))}<br>${unclearWhy(g)}` : esc(notComingReason(g)));
   const unclearWhy = (g) => g.last_reply ? `<span class="why">🤔 Unclear: “${esc(g.last_reply.text.slice(0, 90))}” · ${esc(g.last_reply.reason)}</span>` : '';
+  const inviteState = (g) => {
+    const inv = e.messages.find((m) => m.kind === 'invite' && m.guest_id === g.id);
+    return !inv ? 'Invitation pending' : inv.status === 'sent' ? 'Invitation sent' : inv.status === 'practice' ? 'Invitation NOT sent (email not connected)' : inv.status === 'failed' ? 'Invitation failed to send' : 'Invitation waiting to send';
+  };
   const ambRow = (g) => {
     const said = g.last_reply ? `“${esc(g.last_reply.text.slice(0, 90))}”<br><span class="why">Why unclear: ${esc(g.last_reply.reason)}</span>` : '';
     const where = g.unclear_final ? 'Still unclear after one clarification · counted as not coming'
@@ -385,7 +391,7 @@ function renderLive(e) {
   };
   const waitRow = (g) => {
     if (!final && g.state === 'unclear') return personRow(g, `${unclearWhy(g)}<br>One clarification email sent · no more reminders`);
-    return personRow(g, esc(final ? (g.bounced ? 'Email bounced' : g.auto_reply_only ? 'Only an out-of-office' : 'No reply') : g.bounced ? 'Email bounced' : g.auto_reply_only ? 'Out of office so far' : g.reminders_sent ? `Reminded ${g.reminders_sent}×` : 'Invitation sent'));
+    return personRow(g, esc(final ? (g.bounced ? 'Email bounced' : g.auto_reply_only ? 'Only an out-of-office' : 'No reply') : g.bounced ? 'Email bounced' : g.auto_reply_only ? 'Out of office so far' : g.reminders_sent ? `Reminded ${g.reminders_sent}×` : inviteState(g)));
   };
   $('#dPeople').innerHTML =
     col('Coming', '🎉', coming, comingRow, 'No one yet. The first yes is always the sweetest.', 'yes') +
@@ -419,7 +425,7 @@ function renderLive(e) {
 
   // ----- mail log -----
   $('#dMailCount').textContent = `(${e.messages.length})`;
-  const items = [...e.messages].reverse().map((m) => `<li data-m="${m.id}"><span class="dir ${m.direction}">${m.direction === 'out' ? '→ ' + m.kind : '← ' + m.kind}</span><span class="subj">${esc(m.subject)}</span><span class="meta">${m.direction === 'out' ? 'to ' + esc(m.to_addr) : 'from ' + esc(m.from_addr)} · ${new Date(m.created_at).toLocaleTimeString()}${m.status === 'failed' ? ' · NOT SENT: ' + esc(m.error || '') : ''}</span></li>`).join('');
+  const items = [...e.messages].reverse().map((m) => `<li data-m="${m.id}"><span class="dir ${m.direction}">${m.direction === 'out' ? '→ ' + m.kind : '← ' + m.kind}</span><span class="subj">${esc(m.subject)}</span><span class="meta">${m.direction === 'out' ? 'to ' + esc(m.to_addr) : 'from ' + esc(m.from_addr)} · ${new Date(m.created_at).toLocaleTimeString()}${m.status === 'failed' ? ' · NOT SENT: ' + esc(m.error || '') : m.status === 'practice' ? ' · NOT SENT (email not connected)' : m.status === 'queued' ? ' · waiting to send' : ''}</span></li>`).join('');
   const ml = $('#dMail');
   if (ml.dataset.html !== items) { ml.innerHTML = items || '<li><span></span><span class="meta">No mail yet.</span></li>'; ml.dataset.html = items; }
   ml.onclick = (ev) => { const li = ev.target.closest('li[data-m]'); if (li) showMail(Number(li.dataset.m)); };

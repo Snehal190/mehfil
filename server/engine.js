@@ -138,7 +138,8 @@ export async function dispatch() {
       }
       try {
         const r = await deliver(m);
-        d.prepare(`UPDATE messages SET status = 'sent', sent_at = ?, provider_id = ? WHERE id = ?`).run(clock.now(), r?.id || null, m.id);
+        // Practice mode (no email provider connected) is recorded honestly as 'practice', never as 'sent'.
+        d.prepare(`UPDATE messages SET status = ?, sent_at = ?, provider_id = ? WHERE id = ?`).run(r?.practice ? 'practice' : 'sent', clock.now(), r?.id || null, m.id);
       } catch (err) {
         if (err.retryLater) break; // rate limited: stays queued, next tick tries again
         const attempts = (m.attempts || 0) + 1;

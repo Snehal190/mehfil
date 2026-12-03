@@ -97,7 +97,7 @@ class RetryLater extends Error { constructor(m) { super(m); this.retryLater = tr
 export async function deliver(msg) {
   const mode = mailMode();
   if (mode === 'pending') throw new RetryLater('mail provider still being checked');
-  if (mode === 'mock') return { ok: true };
+  if (mode === 'mock') return { ok: true, practice: true }; // nothing leaves the machine
   const realTo = msg.to_addr;
   const to = testRecipient() || realTo;
   const text = testRecipient() && to !== realTo

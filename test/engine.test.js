@@ -408,10 +408,12 @@ test('guardrail: kill switch holds every email for the event', async () => {
   const id = await setup([G(1)]);
   E.setPaused(id, true);
   await E.dispatch();
-  assert.equal(getDb().prepare(`SELECT count(*) c FROM messages WHERE status='sent'`).get().c, 0);
+  assert.equal(getDb().prepare(`SELECT count(*) c FROM messages WHERE status IN ('sent','practice')`).get().c, 0);
   E.setPaused(id, false);
   await E.dispatch();
-  assert.equal(getDb().prepare(`SELECT count(*) c FROM messages WHERE status='sent'`).get().c, 1);
+  assert.equal(getDb().prepare(`SELECT count(*) c FROM messages WHERE status IN ('sent','practice')`).get().c, 1);
+  // with no email provider connected, nothing is ever recorded as really sent
+  assert.equal(getDb().prepare(`SELECT count(*) c FROM messages WHERE status='sent'`).get().c, 0);
 });
 
 test('guardrail: an email address inside a reply is noted, never contacted', async () => {
