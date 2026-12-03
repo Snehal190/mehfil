@@ -8,7 +8,7 @@ export const imapConfigured = () => Boolean(process.env.IMAP_HOST && (process.en
 
 // wanted(envelope) lets the caller skip unrelated mail (newsletters, personal email)
 // before it is downloaded: only messages for a running event are read.
-export function makeInboxPoller(onMessage, wanted = () => true) {
+export function makeInboxPoller(onMessage, wanted = () => true, since = () => Date.now() - 2 * 86400_000) {
   let busy = null;
   let lastUid = 0;
   let lastRun = 0;
@@ -21,6 +21,9 @@ export function makeInboxPoller(onMessage, wanted = () => true) {
       secure: process.env.IMAP_SECURE !== 'false',
       auth: { user: process.env.IMAP_USER || process.env.SMTP_USER, pass: process.env.IMAP_PASS || process.env.SMTP_PASS },
       logger: false,
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 20000,
     });
     try {
       await client.connect();
@@ -29,7 +32,7 @@ export function makeInboxPoller(onMessage, wanted = () => true) {
         // Read by UID, not by "unseen": Gmail marks mail you send to yourself as read,
         // and the host may open a reply before we poll. Already-processed mail is
         // skipped by Message-ID in the engine, and we never change the inbox's flags.
-        const query = lastUid ? { uid: `${lastUid + 1}:*` } : { since: new Date(Date.now() - 2 * 86400_000) };
+        const query = lastUid ? { uid: `${lastUid + 1}:*` } : { since: new Date(since() - 86400_000) };
         const uids = ((await client.search(query, { uid: true })) || []).filter((u) => u > lastUid);
         if (!uids.length) return;
         const keep = [];
@@ -75,9 +78,9 @@ export function makeInboxPoller(onMessage, wanted = () => true) {
   };
 }
 
-export function startImapPoller(onMessage, wanted) {
+export function startImapPoller(onMessage, wanted, since) {
   if (!imapConfigured()) return null;
-  const poll = makeInboxPoller(onMessage, wanted);
+  const poll = makeInboxPoller(onMessage, wanted, since);
   console.log(`[imap] watching ${process.env.IMAP_USER || process.env.SMTP_USER} for replies`);
   poll({ force: true });
   return setInterval(() => poll(), 5000);

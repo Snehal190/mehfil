@@ -13,6 +13,7 @@ import { parserName } from './parser/index.js';
 import { checkGeminiKeys, geminiStatus, geminiConfigured } from './parser/gemini.js';
 import { buildWorkbook, sampleGuests } from './template.js';
 import { seedSampleIfEmpty } from './sample.js';
+import { blobEnabled, pull, push, acquire } from './dbsync.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // On Vercel only /tmp is writable, and it is wiped when the function goes cold.
@@ -32,30 +33,60 @@ function wantedMail({ subject, from }) {
   return Boolean(d.prepare(`SELECT 1 FROM guests g JOIN events e ON e.id = g.event_id WHERE e.status = 'running' AND g.email = ?`).get(String(from).toLowerCase()));
 }
 const onMail = (m) => handleInbound(m).then(() => dispatch());
-const pollInbox = makeInboxPoller(onMail, wantedMail);
+// Only look at mail from the day before the earliest running event started.
+const mailSince = () => getDb().prepare(`SELECT MIN(started_at) AS t FROM events WHERE status = 'running'`).get().t || Date.now();
+const pollInbox = makeInboxPoller(onMail, wantedMail, mailSince);
 
 const mailReady = verifyMail().then((s) => {
   console.log(`[mail] sending via ${s.mode}${s.testRecipient && s.mode !== 'mock' ? ` (test mode: every email goes to ${s.testRecipient})` : ''}` +
     ` | resend: ${s.resend.status}${s.resend.detail ? ' - ' + s.resend.detail : ''} | smtp: ${s.smtp.status}${s.smtp.detail ? ' - ' + s.smtp.detail : ''}`);
-  if (s.smtp.status === 'ok' && !ON_VERCEL) startImapPoller(onMail, wantedMail);
+  if (s.smtp.status === 'ok' && !ON_VERCEL) startImapPoller(onMail, wantedMail, mailSince);
   if (geminiConfigured()) return checkGeminiKeys({ force: true }).then((g) => console.log('[gemini] key check:', g.keys.map((k) => `${k.key}: ${k.status}`).join(', ')));
 }).catch((e) => console.error('[startup]', e));
 // The sample event doesn't depend on the checks above, so pages never wait for them.
-const ready = seedSampleIfEmpty().catch((e) => console.error('[sample]', e));
+// On Vercel, load the shared database first; seed the sample only if none exists yet.
+const ready = (async () => {
+  const hadShared = await pull().catch((e) => { console.error('[dbsync] first load failed:', e.message); return true; });
+  const seeded = await seedSampleIfEmpty();
+  if (blobEnabled() && (seeded || !hadShared)) await push({ force: true });
+})().catch((e) => console.error('[startup]', e));
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
 // Serverless has no background timer, so the scheduler also runs on every API request
 // (the open dashboard polls every 1.5 s, which keeps reminders and follow-ups moving).
-app.use(async (req, _res, next) => {
+app.use(async (req, res, next) => {
   await ready;
-  if (req.path.startsWith('/api/') || req.path.startsWith('/rsvp/')) {
-    try { tick(); } catch (e) { console.error('[tick]', e); }
-    // Send queued email only once we know the provider; never hold a page for it.
-    if (mailMode() !== 'pending') { await ensureMail(); await dispatch(); }
-    // Vercel has no background timer: read guest replies from the inbox while someone
-    // has the site open (throttled to once every IMAP_POLL_SECONDS).
-    if (ON_VERCEL && imapConfigured() && mailMode() === 'smtp') await pollInbox();
+  if (!(req.path.startsWith('/api/') || req.path.startsWith('/rsvp/'))) return next();
+
+  // Vercel: one request at a time per copy, starting from the latest shared database,
+  // and saving it back before the response is sent.
+  let release = () => {};
+  if (blobEnabled()) {
+    release = await acquire();
+    try { await pull(); } catch (e) { console.error('[dbsync] load failed:', e.message); }
+    const end = res.end.bind(res);
+    let ended = false;
+    res.end = (...args) => {
+      if (ended) return res;
+      ended = true;
+      push().catch((e) => console.error('[dbsync] save failed:', e.message)).finally(() => { end(...args); release(); });
+      return res;
+    };
+  }
+  try {
+    // The guest reply page only needs to read its invitation: keep it instant.
+    const light = req.method === 'GET' && (req.path.startsWith('/api/rsvp/') || req.path === '/api/config');
+    if (!light) {
+      try { tick(); } catch (e) { console.error('[tick]', e); }
+      // Send queued email only once we know the provider; never hold a page for it.
+      if (mailMode() !== 'pending') { await ensureMail(); await dispatch(); }
+      // Vercel has no background timer: read guest replies from the inbox while someone
+      // has the dashboard open (throttled to once every IMAP_POLL_SECONDS).
+      if (ON_VERCEL && imapConfigured() && mailMode() === 'smtp' && /^\/api\/events/.test(req.path)) await pollInbox();
+    }
+  } catch (e) {
+    console.error('[request]', e);
   }
   next();
 });

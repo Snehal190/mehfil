@@ -88,9 +88,11 @@ CREATE INDEX IF NOT EXISTS idx_guest_email ON guests(email);
 `;
 
 let db;
+let dbFile;
 
-export function openDb(file = process.env.DB_FILE || 'data/rsvp.db') {
+export function openDb(file = dbFile || process.env.DB_FILE || 'data/rsvp.db') {
   if (db) return db;
+  dbFile = file;
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
@@ -119,6 +121,22 @@ export function openDb(file = process.env.DB_FILE || 'data/rsvp.db') {
 export function getDb() {
   return db || openDb();
 }
+
+export const currentDbFile = () => dbFile;
+
+export function closeDb() {
+  if (db) { try { db.close(); } catch { /* already closed */ } }
+  db = undefined;
+}
+
+// Close and reopen (used when a newer copy of the database file was downloaded).
+export function reopenDb() {
+  closeDb();
+  return openDb(dbFile);
+}
+
+// How many rows this connection has changed since it was opened.
+export const totalChanges = () => getDb().prepare('SELECT total_changes() AS n').get().n;
 
 export function resetDbForTests() {
   if (db) db.close();
