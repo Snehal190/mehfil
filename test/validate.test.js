@@ -135,3 +135,22 @@ test('no capacity in the sheet -> default 60 with a warning; 0, negative, text s
     assert.ok(has(v.errors, /venue_capacity/), `capacity ${bad} should be rejected`);
   }
 });
+
+test('no reminder gap / RSVP window in the sheet -> defaults 5 and 30 minutes; bad values still rejected', async () => {
+  const blank = await validateWorkbook(await buildWorkbook({ event: ['EV-1', 'D', 20, 'h@example.com', '', ''] }), 'x.xlsx');
+  assert.equal(blank.ok, true, blank.errors.join('; '));
+  assert.equal(blank.event.gap, 5);
+  assert.equal(blank.event.window, 30);
+  assert.ok(has(blank.warnings, /every 5 minutes/));
+  assert.ok(has(blank.warnings, /after 30 minutes/));
+  const wb = new ExcelJS.Workbook();
+  const g = wb.addWorksheet('Guests'); g.addRow(['guest_id', 'name', 'email', 'vip']); g.addRow(['G1', 'a', 'a@example.com', 'No']);
+  const e = wb.addWorksheet('Event'); e.addRow(['event_id', 'event_name', 'host_email']); e.addRow(['EV', 'D', 'h@example.com']);
+  const onlyBasics = await validateWorkbook(Buffer.from(await wb.xlsx.writeBuffer()), 'x.xlsx');
+  assert.equal(onlyBasics.ok, true, onlyBasics.errors.join('; '));
+  assert.deepEqual([onlyBasics.event.capacity, onlyBasics.event.gap, onlyBasics.event.window], [60, 5, 30]);
+  for (const bad of [0, -45, 'soon']) {
+    const v = await validateWorkbook(await buildWorkbook({ event: ['EV-1', 'D', 20, 'h@example.com', 15, bad] }), 'x.xlsx');
+    assert.ok(has(v.errors, /rsvp_window_minutes/), `window ${bad} should be rejected`);
+  }
+});

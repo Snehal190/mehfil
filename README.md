@@ -81,6 +81,7 @@ Every ⚠ decision from the case analysis, as implemented:
 | V8 | Same email on two guests | Reject |
 | V10 | VIP not Yes/No | Accept Yes/No in any case or spacing; reject anything else, blank included |
 | V11 | Capacity blank or column missing | Use the default of 60 seats and warn the host. 0, negative, decimal or text capacity is still rejected |
+| V12 | Reminder gap or RSVP window blank / column missing | Defaults: reminders every 5 minutes, RSVPs close after 30 minutes, with a warning. 0, negative or text is still rejected |
 | V13 | Gap ≥ window | Warn the host, run anyway (no reminders) |
 | V14 | Window > 120 min | Warn, run anyway |
 | V15 | No event ID | Reject; the host email uses `[NO-EVENT-ID]` |

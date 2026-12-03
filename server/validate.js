@@ -4,6 +4,9 @@ import ExcelJS from 'exceljs';
 export const GUEST_COLS = ['guest_id', 'name', 'email', 'vip'];
 // Used when the sheet gives no capacity (blank cell or no venue_capacity column).
 export const DEFAULT_CAPACITY = 60;
+export const DEFAULT_GAP_MINUTES = 5;     // reminder_gap_minutes when the sheet gives none
+export const DEFAULT_WINDOW_MINUTES = 30; // rsvp_window_minutes when the sheet gives none
+const OPTIONAL_EVENT_COLS = ['venue_capacity', 'reminder_gap_minutes', 'rsvp_window_minutes'];
 export const EVENT_COLS = [
   'event_id', 'event_name', 'venue_capacity', 'host_email',
   'reminder_gap_minutes', 'rsvp_window_minutes',
@@ -115,8 +118,8 @@ export async function validateWorkbook(buffer, fileName = 'upload.xlsx') {
   if (!event) {
     errors.push('The event sheet is missing (expected columns: ' + EVENT_COLS.join(', ') + ').'); // V2
   } else {
-    // venue_capacity is optional: without it, the default capacity is used.
-    const missing = EVENT_COLS.filter((c) => c !== 'venue_capacity' && !(c in event.headers));
+    // Capacity and timing are optional: without them, the defaults are used.
+    const missing = EVENT_COLS.filter((c) => !OPTIONAL_EVENT_COLS.includes(c) && !(c in event.headers));
     if (missing.length) errors.push(`Event sheet is missing column(s): ${missing.join(', ')}.`); // V17
     if (event.rows.length === 0) errors.push('Event sheet has no event row. It needs exactly one.'); // V16
     else if (event.rows.length > 1) errors.push(`Event sheet has ${event.rows.length} event rows. It must have exactly one.`);
@@ -128,10 +131,12 @@ export async function validateWorkbook(buffer, fileName = 'upload.xlsx') {
         name: t('event_name'),
         capacity: t('venue_capacity') === '' ? DEFAULT_CAPACITY : intStrict(t('venue_capacity')),
         host_email: cleanEmail(t('host_email')),
-        gap: intStrict(t('reminder_gap_minutes')),
-        window: intStrict(t('rsvp_window_minutes')),
+        gap: t('reminder_gap_minutes') === '' ? DEFAULT_GAP_MINUTES : intStrict(t('reminder_gap_minutes')),
+        window: t('rsvp_window_minutes') === '' ? DEFAULT_WINDOW_MINUTES : intStrict(t('rsvp_window_minutes')),
       };
       if (t('venue_capacity') === '') warnings.push(`No venue_capacity in the sheet, so the default of ${DEFAULT_CAPACITY} seats is used.`);
+      if (t('reminder_gap_minutes') === '') warnings.push(`No reminder_gap_minutes in the sheet, so reminders go every ${DEFAULT_GAP_MINUTES} minutes (default).`);
+      if (t('rsvp_window_minutes') === '') warnings.push(`No rsvp_window_minutes in the sheet, so RSVPs close after ${DEFAULT_WINDOW_MINUTES} minutes (default).`);
       if (!ev.event_code) errors.push('event_id is blank. Every email subject needs it, e.g. [EV-01].'); // V15
       if (!ev.name) warnings.push('event_name is blank. Emails will use the event ID instead.');
       if (!ev.host_email) errors.push('host_email is blank. The system has no one to report to.'); // V5
