@@ -247,7 +247,7 @@ app.post('/api/rsvp/:token', async (req, res) => {
   await dispatch();
   const a = r.outcome?.action;
   const msg = {
-    attending: r.outcome?.party_size > (g.event_capacity || Infinity)
+    attending: !g.vip && r.outcome?.party_size > (g.event_capacity || Infinity)
       ? `Thank you! We've noted all ${r.outcome.party_size} of you, but the venue has ${g.event_capacity} seats, so we can't promise everyone a place. Seats are given when RSVPs close, and we'll let you know clearly.`
       : r.outcome?.party_size > 1 ? `Yay! We've noted all ${r.outcome.party_size} of you. Your seats are confirmed once RSVPs close.` : "Yay! We're so happy you're coming. Your seat is confirmed once RSVPs close.",
     clarify_party_size: "Wonderful, your seat is saved! We'll check back with you soon about whoever else might join you.",

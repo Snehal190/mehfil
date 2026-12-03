@@ -104,7 +104,7 @@ Every ⚠ decision from the case analysis, as implemented:
 | O2 | Attending but "stop reminders" | No more reminders or confirmation; the waitlist notice is still sent if needed |
 | O4 | No, then yes | Accepted, queue position from the new reply; they are not emailed again (T4) |
 | O6 | Reply after close | Ignored; the report is final |
-| W5 | Party doesn't fit the seats left | Waitlist that party, seat the next one that fits. Parties are never split |
+| W5 | Party doesn't fit the seats left | Seats are filled strictly in order (VIPs first, then by reply time); the party at the edge gets the seats left and the rest of it is waitlisted. Waitlisted guests are told "we will let you know soon". A VIP is never told they're waitlisted: the host gets an ESCALATION email instead |
 | W9 | Confirmations | Sent at close to `ATTENDING` guests |
 | E2 | Several unreplied VIPs | One escalation email per VIP |
 | E6 (changed) | A VIP says no | Host gets `[EV-01] VIP NOT COMING [Gxxx]` straight away, and the dashboard flags it as the host's call |

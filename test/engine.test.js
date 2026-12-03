@@ -158,23 +158,54 @@ test('C1: clarified yes uses clarified time for queue order; C4 unanswered clari
   assert.match(body, /G003 \| DECLINED \| 0/);
 });
 
-test('W2/W4/W5: VIPs first, reply order, waitlist skip-ahead, never over capacity', async () => {
+test('W2/W4/W5: VIPs first, then reply order; every seat used; the edge party is split; never over capacity', async () => {
   await setup([G(1), G(2), G(3, 'Yes'), G(4), G(5)], ['EV-01', 'D', 4, 'host@example.com', 15, 45]);
-  await reply('g1@example.com', 'Yes, with my wife'); now += 10;   // 2
-  await reply('g2@example.com', 'Yes, me, my wife and 2 kids'); now += 10; // 4 -> doesn't fit
-  await reply('g4@example.com', 'Yes'); now += 10;               // 1
-  await reply('g5@example.com', 'Yes'); now += 10;               // 1 -> no room
-  await reply('g3@example.com', 'Yes'); now += 10;               // VIP late, still first
+  await reply('g1@example.com', 'Yes, with my wife'); now += 10;        // 2
+  await reply('g2@example.com', 'Yes, me, my wife and 2 kids'); now += 10; // 4 -> only 1 seat left
+  await reply('g4@example.com', 'Yes'); now += 10;                      // 1 -> full
+  await reply('g5@example.com', 'Yes'); now += 10;                      // 1 -> full
+  await reply('g3@example.com', 'Yes'); now += 10;                      // VIP late, still first
   at(45);
   const body = out('report')[0].body;
   assert.match(body, /G001 \| ATTENDING \| 2/);
-  assert.match(body, /G002 \| WAITLISTED \| 0/);
+  assert.match(body, /G002 \| ATTENDING \| 1/);   // 1 of 4 seated, 3 on the waitlist
   assert.match(body, /G003 \| ATTENDING \| 1/);
-  assert.match(body, /G004 \| ATTENDING \| 1/);
+  assert.match(body, /G004 \| WAITLISTED \| 0/);
   assert.match(body, /G005 \| WAITLISTED \| 0/);
   assert.match(body, /Total headcount \(including plus-ones\): 4/);
-  assert.equal(out('waitlist').length, 2);
-  assert.match(out('waitlist')[0].subject, /^\[EV-01\] \[G00\d\] You're on the waitlist/);
+  assert.match(body, /G002: Party of 4: 1 seated, 3 on the waitlist/);
+  const w = out('waitlist');
+  assert.equal(w.length, 3);
+  assert.match(out('waitlist', 'g2@example.com')[0].subject, /1 confirmed, 3 on the waitlist/);
+  assert.match(out('waitlist', 'g4@example.com')[0].subject, /You're on the waitlist/);
+  assert.match(out('waitlist', 'g4@example.com')[0].body, /we will let you know soon/);
+});
+
+test('over capacity by 15: the edge party gets 15 on the waitlist (your example: 75 wanted, 60 seats)', async () => {
+  await setup([G(1), G(2, 'Yes')], ['EV-01', 'D', 60, 'host@example.com', 5, 30]);
+  await reply('g1@example.com', 'Yes, coming with 70 friends'); now += 10; // 71
+  await reply('g2@example.com', 'Yes, we are 4');                          // VIP, 4
+  at(30);
+  const body = out('report')[0].body;
+  assert.match(body, /G002 \| ATTENDING \| 4/);
+  assert.match(body, /G001 \| ATTENDING \| 56/);
+  assert.match(body, /Total headcount \(including plus-ones\): 60/);
+  const w = out('waitlist', 'g1@example.com');
+  assert.equal(w.length, 1);
+  assert.match(w[0].subject, /56 confirmed, 15 on the waitlist/);
+  assert.equal(out('waitlist', 'g2@example.com').length, 0);
+});
+
+test('a VIP is never told they are on a waitlist; the host is told instead', async () => {
+  await setup([G(1, 'Yes'), G(2, 'Yes')], ['EV-01', 'D', 2, 'host@example.com', 15, 45]);
+  await reply('g1@example.com', 'Yes, with my wife'); now += 10; // VIP 2: fills the venue
+  await reply('g2@example.com', 'Yes, me + 1');                // VIP 2: no seats left
+  at(45);
+  assert.equal(out('waitlist').length, 0);
+  const esc = out('escalation').filter((m) => /ESCALATION \[G002\]/.test(m.subject));
+  assert.equal(esc.length, 1);
+  assert.match(esc[0].body, /NOT been told about a waitlist/);
+  assert.match(out('report')[0].body, /G002 \| WAITLISTED \| 0/);
 });
 
 test('W8 tie on timestamp broken by guest_id', async () => {
@@ -323,8 +354,9 @@ test('allocate never exceeds capacity (randomised)', () => {
   for (let i = 0; i < 300; i++) {
     const cap = 1 + Math.floor(Math.random() * 30);
     const c = Array.from({ length: 25 }, (_, k) => ({ id: k, guest_code: `G${k}`, vip: Math.random() < 0.2 ? 1 : 0, committed_at: Math.floor(Math.random() * 100), party_size: 1 + Math.floor(Math.random() * 5) }));
-    const seated = E.allocate(c, cap);
-    const sum = c.filter((g) => seated.has(g.id)).reduce((s, g) => s + g.party_size, 0);
+    const seats = E.allocate(c, cap);
+    const sum = [...seats.values()].reduce((a, b) => a + b, 0);
+    for (const g of c) assert.ok((seats.get(g.id) || 0) <= g.party_size);
     assert.ok(sum <= cap);
   }
 });

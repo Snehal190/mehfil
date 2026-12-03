@@ -459,15 +459,19 @@ export function seatOrder(a, b) {
   return (b.vip - a.vip) || (a.committed_at - b.committed_at) || a.guest_code.localeCompare(b.guest_code, undefined, { numeric: true });
 }
 
+// Seats are filled strictly in order: VIPs first, then by who said yes first (ties by
+// guest ID). Every seat is used: the party at the edge gets the seats that are left
+// and the rest of that party is waitlisted; everyone after it is waitlisted.
+// Returns Map(guest id -> seats given). Never more than capacity in total.
 export function allocate(candidates, capacity) {
-  // VIPs first, then reply order; a party that doesn't fit is waitlisted and
-  // the next smaller party that fits is seated (W5 option b). Parties are never split.
-  let left = capacity;
-  const seated = new Set();
+  let left = Math.max(0, capacity);
+  const seats = new Map();
   for (const g of [...candidates].sort(seatOrder)) {
-    if (g.party_size <= left) { seated.add(g.id); left -= g.party_size; }
+    const n = Math.min(g.party_size, left);
+    seats.set(g.id, n);
+    left -= n;
   }
-  return seated;
+  return seats;
 }
 
 export function dietaryCounts(attending) {
@@ -543,19 +547,26 @@ export function closeEvent(eventId) {
       g._notes = gnotes;
     }
 
-    const seated = allocate(candidates, e.capacity);
+    const seats = allocate(candidates, e.capacity);
+    const vipNotSeated = [];
     for (const g of candidates) {
-      g.final_status = seated.has(g.id) ? 'ATTENDING' : 'WAITLISTED';
-      g.final_count = seated.has(g.id) ? g.party_size : 0;
+      const n = seats.get(g.id) || 0;
+      g.final_status = n > 0 ? 'ATTENDING' : 'WAITLISTED';
+      g.final_count = n;
+      g.final_waitlisted = g.party_size - n;
       g._notes = J.parse(g.notes, []);
-      if (!seated.has(g.id)) {
-        g._notes.push(`Waitlisted (party of ${g.party_size}${g.vip ? ', VIP' : ''}).`);
-        if (!canEmailGuest(g, 'waitlist')) g._notes.push('Could NOT be told about the waitlist (opted out / bounced). Please contact them.');
+      if (g.final_waitlisted > 0) {
+        g._notes.push(n > 0
+          ? `Party of ${g.party_size}: ${n} seated, ${g.final_waitlisted} on the waitlist.`
+          : `Waitlisted (party of ${g.party_size}).`);
+        // A VIP is never told they're on a waitlist: the host decides.
+        if (g.vip) vipNotSeated.push(g);
+        else if (!canEmailGuest(g, 'waitlist')) g._notes.push('Could NOT be told about the waitlist (opted out / bounced). Please contact them.');
       }
     }
 
-    const upd = d.prepare('UPDATE guests SET final_status = ?, final_count = ?, notes = ? WHERE id = ?');
-    for (const g of guests) upd.run(g.final_status, g.final_count, J.str(g._notes || J.parse(g.notes, [])), g.id);
+    const upd = d.prepare('UPDATE guests SET final_status = ?, final_count = ?, final_waitlisted = ?, notes = ? WHERE id = ?');
+    for (const g of guests) upd.run(g.final_status, g.final_count, g.final_waitlisted || 0, J.str(g._notes || J.parse(g.notes, [])), g.id);
 
     const attending = guests.filter((g) => g.final_status === 'ATTENDING');
     const total = attending.reduce((s, g) => s + g.final_count, 0);
@@ -571,7 +582,13 @@ export function closeEvent(eventId) {
     // 2) Waitlist notices (W2). After close, only waitlist notices, escalations and the
     //    report may go out, so there are no confirmation emails at this point.
     for (const g of candidates) {
-      if (g.final_status === 'WAITLISTED') queueGuest(d, e, g, 'waitlist', T.waitlistEmail(e, g, g.party_size), `waitlist:${g.id}`);
+      if (g.final_waitlisted > 0 && !g.vip) queueGuest(d, e, g, 'waitlist', T.waitlistEmail(e, g, g.party_size, g.final_count), `waitlist:${g.id}`);
+    }
+    // VIPs who couldn't be (fully) seated: the host is told, the VIP is not.
+    for (const g of vipNotSeated) {
+      queueHost(d, e, 'escalation', T.escalationEmail(e, g, g.final_count > 0
+        ? `VIP wanted ${g.party_size} seats but only ${g.final_count} were left: ${g.final_waitlisted} of their party could not be seated. They have NOT been told about a waitlist; this is your call.`
+        : `VIP wanted ${g.party_size} seat${g.party_size > 1 ? 's' : ''} but the venue was already full with other VIPs. They have NOT been told about a waitlist; this is your call.`), `escalation-seat:${g.id}`);
     }
     // 3) Exactly one final report (M8), but only if it passes its own checks.
     const report = T.finalReportEmail(e, guests, total, diet, notes);

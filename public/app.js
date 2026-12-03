@@ -322,7 +322,7 @@ function renderLive(e) {
       <p class="label">${final ? 'Final headcount' : 'Live headcount'}</p>
       <div class="big"><span class="big-n" id="bigN">${seats}</span><span class="big-of">/ ${e.capacity} seats</span></div>
       <p class="live-line">${seats === 0 ? 'Every seat is waiting for someone special.' : `${seats} ${seats === 1 ? 'person is' : 'people are'} coming${coming.length !== seats ? `, from ${coming.length} invitation${coming.length > 1 ? 's' : ''}` : ''}. ${final ? 'This is the number your host received.' : 'Updates the moment a guest replies.'}`}</p>
-      ${over ? `<p class="live-over">${seats - e.capacity} more want to come than there are seats. VIPs get seats first, then by who said yes first; the rest go on the waitlist when RSVPs close.</p>` : ''}
+      ${over ? `<p class="live-over">${seats - e.capacity} more want to come than there are seats. When RSVPs close, VIPs get seats first, then by who said yes first, until all ${e.capacity} seats are used. The rest are told they're on the waitlist (never a VIP: the host is told instead).</p>` : ''}
     </div>${meterHtml(ratio)}`;
   if (lastComing !== null && seats > lastComing) { burstFrom($('#bigN'), 50); }
   lastComing = seats;
@@ -352,8 +352,8 @@ function renderLive(e) {
     if (final) {
       const fs = g.final_status;
       status = fs; cls = fs === 'ATTENDING' ? 'ok' : fs === 'NO_REPLY' ? 'flag' : 'out';
-      if (fs === 'ATTENDING') action = `Seated · counted as ${g.final_count}`;
-      else if (fs === 'WAITLISTED') action = 'No seat left · told kindly about the waitlist';
+      if (fs === 'ATTENDING') action = g.final_waitlisted ? `${g.final_count} seated, ${g.final_waitlisted} could not be · host emailed, VIP not told` : `Seated · counted as ${g.final_count}`;
+      else if (fs === 'WAITLISTED') action = 'No seat left · NOT told about a waitlist · host emailed, it\'s their call';
       else if (fs === 'NO_REPLY') action = escSent(g) ? `Not counted (0) · host emailed <code>${esc(escSent(g).subject)}</code>` : 'Not counted (0)';
       else action = isAmbiguous(g) ? `Stayed unclear · counted as 0${escSent(g) ? ` · host emailed <code>${esc(escSent(g).subject)}</code>` : ''}` : `Not coming · counted as 0${alertSent(g) ? ' · host was told' : ''}`;
     } else if (g.state === 'attending') { status = 'COMING'; cls = 'ok'; action = `VIPs get seats first · ${g.party_size} seat${g.party_size > 1 ? 's' : ''} held`; }
@@ -373,7 +373,8 @@ function renderLive(e) {
     const n = final ? g.final_count : g.party_size;
     const fu = g.count_confirmed ? '' : `🤔 Unsure about ${esc(g.followup_about || 'anyone else')} · ${g.clarify_sent ? 'follow-up sent, waiting' : g.followup_at ? `follow-up at ${new Date(g.followup_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'follow-up pending'}`;
     const extra = [n > 1 ? `+${n - 1} guest${n > 2 ? 's' : ''}` : (g.count_confirmed ? 'Coming solo' : 'Their own seat is saved'), fu, ...g.dietary.flatMap((d) => d.categories.map((c) => `<span class="chip-s">${esc(dietLabel(d, c))}</span>`))].filter(Boolean).join(' · ');
-    return personRow(g, extra);
+    const part = final && g.final_waitlisted ? `<br><span class="why">${g.final_waitlisted} of their party on the waitlist${g.vip ? ' · host told (VIP not told)' : ' · told by email'}</span>` : '';
+    return personRow(g, extra + part);
   };
   const notRow = (g) => personRow(g, (g.unclear_final || (final && g.state === 'unclear')) && g.last_reply ? `${esc(notComingReason(g))}<br>${unclearWhy(g)}` : esc(notComingReason(g)));
   const unclearWhy = (g) => g.last_reply ? `<span class="why">🤔 Unclear: “${esc(g.last_reply.text.slice(0, 90))}” · ${esc(g.last_reply.reason)}</span>` : '';
@@ -395,7 +396,7 @@ function renderLive(e) {
   };
   $('#dPeople').innerHTML =
     col('Coming', '🎉', coming, comingRow, 'No one yet. The first yes is always the sweetest.', 'yes') +
-    (waitlisted.length ? col('Waitlisted', '🕰️', waitlisted, (g) => personRow(g, `Party of ${g.party_size} · told kindly`), '', 'wl') : '') +
+    (waitlisted.length ? col('Waitlisted', '🕰️', waitlisted, (g) => personRow(g, g.vip ? `Party of ${g.party_size} · VIP not told · host emailed` : `Party of ${g.party_size} · told they're on the waitlist`), '', 'wl') : '') +
     col('Ambiguous', '🤔', ambiguous, ambRow, 'No unclear replies.', 'amb') +
     col('Not coming', '💌', notComing, notRow, 'Everyone is still in!', 'no') +
     col(final ? 'Never replied' : 'Waiting to hear', '⏳', waiting, waitRow, 'Everyone has replied.', 'wait');
@@ -484,7 +485,7 @@ const RULES = [
   ['Still unclear', 'If a reply is still unclear after the follow-up, the guest is counted as not attending (DECLINED | 0).'],
   ['Sure about me, not my husband', 'The guest\'s own seat counts now; we ask about the husband after the reminder gap and update the count from their answer.'],
   ['Seats at close', 'Seats are given only when RSVPs close: VIPs first, then in the order guests said yes.'],
-  ['Never over capacity', 'The room never goes over capacity. Whoever doesn\'t fit is told clearly that they\'re on the waitlist.'],
+  ['Never over capacity', 'Seats are filled in order until the venue is full; whoever doesn\'t fit is told they\'re on the waitlist and that we\'ll let them know soon. A VIP is never told that: the host is.'],
   ['Silent VIP', 'A VIP with no reply at close is counted as 0, and the host gets "[EV-01] ESCALATION [G004]" straight away.'],
   ['VIP says no', 'A VIP who says no is flagged to the host immediately: it\'s the host\'s call.'],
   ['One final number', 'Exactly one "[EV-01] Final headcount" email: a line per guest, the total and dietary counts, checked before it is sent.'],

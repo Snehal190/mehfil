@@ -130,7 +130,7 @@ export function clarifyEmail(e, g, reason, question, about = null) {
 
 export function ackEmail(e, g, partySize, { updated = false, capacity = null } = {}) {
   if (updated) {
-    const over = capacity && partySize > capacity;
+    const over = capacity && partySize > capacity && !g.vip; // never talk waitlists with a VIP
     return {
       subject: gsub(e, g, `Your RSVP is updated: ${partySize === 1 ? 'just you' : `${partySize} people`}`),
       ...compose(g, {
@@ -167,14 +167,20 @@ export function confirmEmail(e, g, partySize) {
   };
 }
 
-export function waitlistEmail(e, g, partySize) {
+export function waitlistEmail(e, g, partySize, seated = 0) {
+  const waiting = partySize - seated;
+  const partial = seated > 0;
   return {
-    subject: gsub(e, g, `You're on the waitlist for ${ev(e)}`),
+    subject: gsub(e, g, partial ? `Your seats for ${ev(e)}: ${seated} confirmed, ${waiting} on the waitlist` : `You're on the waitlist for ${ev(e)}`),
     ...compose(g, {
-      eyebrow: 'A full house', title: "You're on the waitlist",
-      paras: [
+      eyebrow: 'A full house', title: partial ? `${seated} seats confirmed` : "You're on the waitlist",
+      paras: partial ? [
+        `Thank you so much for wanting to bring everyone. So many people said yes that ${ev(e)} is now full.`,
+        `We've confirmed ${seated} of your ${partySize} seats. The other ${waiting} ${waiting === 1 ? 'is' : 'are'} on the waitlist, and we will let you know soon if more places open up.`,
+        `Please only bring ${seated === 1 ? 'yourself' : `${seated} people in total, including you,`} unless the host confirms more.`,
+      ] : [
         `Thank you so much for wanting to be there. So many people said yes that ${ev(e)} is now full, so your seat${partySize > 1 ? 's are' : ' is'} not confirmed yet.`,
-        `You're on the waitlist${partySize > 1 ? ` (party of ${partySize})` : ''}. If a place opens up, your host will reach out to you directly. Please don't come to the venue unless the host confirms a place for you.`,
+        `You're on the waitlist${partySize > 1 ? ` (party of ${partySize})` : ''}, and we will let you know soon if a place opens up. Please don't come to the venue unless the host confirms a place for you.`,
         "We're sorry, and we hope to celebrate with you very soon.",
       ],
     }),
