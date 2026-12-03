@@ -114,6 +114,7 @@ export function openDb(file = dbFile || process.env.DB_FILE || 'data/rsvp.db') {
   if (!gcols.includes('followup_at')) db.exec('ALTER TABLE guests ADD COLUMN followup_at INTEGER');
   if (!gcols.includes('followup_about')) db.exec('ALTER TABLE guests ADD COLUMN followup_about TEXT');
   if (!gcols.includes('clarify_sent_at')) db.exec('ALTER TABLE guests ADD COLUMN clarify_sent_at INTEGER');
+  if (!gcols.includes('acked_size')) db.exec('ALTER TABLE guests ADD COLUMN acked_size INTEGER');
   if (!gcols.includes('followup_question')) db.exec('ALTER TABLE guests ADD COLUMN followup_question TEXT');
   return db;
 }

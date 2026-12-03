@@ -448,3 +448,16 @@ test('changing the party size sends one "RSVP updated" email with the new number
   assert.match(acks[1].body, /more than the 60 seats/);
   assert.equal(guest('G001').party_size, 71);
 });
+
+test('a guest never emailed about their current number gets the update on their next yes', async () => {
+  await setup([G(1)], ['EV-01', 'D', 60, 'host@example.com', 15, 45]);
+  await reply('g1@example.com', 'Yes, we are 7');
+  // simulate a count recorded without an update email (as happened before this fix)
+  getDb().prepare('UPDATE guests SET party_size = 71').run();
+  await reply('g1@example.com', 'Yes, 71 of us');
+  const acks = out('ack', 'g1@example.com');
+  assert.equal(acks.length, 2);
+  assert.match(acks[1].subject, /Your RSVP is updated: 71 people/);
+  await reply('g1@example.com', 'Yes, 71 of us');
+  assert.equal(out('ack', 'g1@example.com').length, 2); // already told about 71: nothing more
+});

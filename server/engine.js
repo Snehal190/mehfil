@@ -417,15 +417,19 @@ export function applyReply(d, e, g, p, at, { otherGuests = [] } = {}) {
       Object.assign(fields, { party_size: 1, count_confirmed: 0 });
       action = 'clarify_party_size';
     }
-    const changed = !wasAttending || fields.party_size !== g.party_size;
+    // Also catch up when the guest was never emailed about their current number
+    // (acked_size = the party size in the last thank-you / update email).
+    const changed = !wasAttending || fields.party_size !== g.party_size || g.acked_size !== fields.party_size;
     set(fields);
     if (action === 'clarify_party_size') scheduleFollowup(d, e, g, 'party_size', at, { about: companionAbout(p._text), question: p.question });
     else if (action === 'attending' && changed) {
       // First yes: a thank-you. A later change in party size: an "RSVP updated" note with
       // the new number (once per distinct number, within the per-guest email cap).
       const thanked = d.prepare(`SELECT 1 FROM messages WHERE guest_id = ? AND kind = 'ack'`).get(g.id);
-      if (!thanked) queueGuest(d, e, g, 'ack', T.ackEmail(e, g, g.party_size), `ack:${g.id}`);
-      else queueGuest(d, e, g, 'ack', T.ackEmail(e, g, g.party_size, { updated: true, capacity: e.capacity }), `ack:${g.id}:${g.party_size}`);
+      const queued = !thanked
+        ? queueGuest(d, e, g, 'ack', T.ackEmail(e, g, g.party_size), `ack:${g.id}`)
+        : queueGuest(d, e, g, 'ack', T.ackEmail(e, g, g.party_size, { updated: true, capacity: e.capacity }), `ack:${g.id}:${g.party_size}`);
+      if (queued) set({ acked_size: g.party_size });
     }
     return { action, party_size: g.party_size, followup_at: g.followup_at };
   }
