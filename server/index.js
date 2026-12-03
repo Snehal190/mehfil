@@ -226,7 +226,7 @@ app.get('/preview/:kind', async (req, res) => {
 });
 
 // ---------- Personal RSVP page (linked from every guest email) ----------
-const guestByToken = (token) => getDb().prepare(`SELECT g.*, e.name AS event_name, e.event_code, e.status AS event_status, e.closes_at FROM guests g JOIN events e ON e.id = g.event_id WHERE g.rsvp_token = ?`).get(String(token || ''));
+const guestByToken = (token) => getDb().prepare(`SELECT g.*, e.name AS event_name, e.event_code, e.status AS event_status, e.closes_at, e.capacity AS event_capacity FROM guests g JOIN events e ON e.id = g.event_id WHERE g.rsvp_token = ?`).get(String(token || ''));
 
 app.get('/rsvp/:token', (_req, res) => res.sendFile(path.join(root, 'public/rsvp.html')));
 
@@ -247,7 +247,9 @@ app.post('/api/rsvp/:token', async (req, res) => {
   await dispatch();
   const a = r.outcome?.action;
   const msg = {
-    attending: r.outcome?.party_size > 1 ? `Yay! We've saved a spot for all ${r.outcome.party_size} of you. Your seat is confirmed once RSVPs close.` : "Yay! We're so happy you're coming. Your seat is confirmed once RSVPs close.",
+    attending: r.outcome?.party_size > (g.event_capacity || Infinity)
+      ? `Thank you! We've noted all ${r.outcome.party_size} of you, but the venue has ${g.event_capacity} seats, so we can't promise everyone a place. Seats are given when RSVPs close, and we'll let you know clearly.`
+      : r.outcome?.party_size > 1 ? `Yay! We've noted all ${r.outcome.party_size} of you. Your seats are confirmed once RSVPs close.` : "Yay! We're so happy you're coming. Your seat is confirmed once RSVPs close.",
     clarify_party_size: "Wonderful, your seat is saved! We'll check back with you soon about whoever else might join you.",
     clarify_attendance: "Thank you for letting us know! Take your time. We'll check back with you soon for a simple yes or no.",
     followup_scheduled: "Thank you! We'll check back with you soon.",

@@ -128,7 +128,24 @@ export function clarifyEmail(e, g, reason, question, about = null) {
   };
 }
 
-export function ackEmail(e, g, partySize) {
+export function ackEmail(e, g, partySize, { updated = false, capacity = null } = {}) {
+  if (updated) {
+    const over = capacity && partySize > capacity;
+    return {
+      subject: gsub(e, g, `Your RSVP is updated: ${partySize === 1 ? 'just you' : `${partySize} people`}`),
+      ...compose(g, {
+        eyebrow: 'RSVP updated',
+        title: partySize === 1 ? 'Got it: just you' : `Got it: ${partySize} of you`,
+        paras: [
+          `Thanks for letting us know. We've updated your RSVP for ${ev(e)} to ${partySize === 1 ? 'just you' : `${partySize} people in total, including you`}.`,
+          over
+            ? `That's more than the ${capacity} seats at the venue, so we can't promise everyone a seat. Seats are given when RSVPs close, and we'll tell you clearly if your party is on the waitlist.`
+            : "We'll confirm your seats once RSVPs close. Changed your plans again? Just use the button below.",
+        ],
+        button: 'Update my reply',
+      }),
+    };
+  }
   return {
     subject: gsub(e, g, `Yay, we're so happy you're coming!`),
     ...compose(g, {

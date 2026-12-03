@@ -435,3 +435,16 @@ test('plus-ones raise the headcount', async () => {
   assert.match(body, /G003 \| ATTENDING \| 4/);
   assert.match(body, /Total headcount \(including plus-ones\): 9/);
 });
+
+test('changing the party size sends one "RSVP updated" email with the new number', async () => {
+  await setup([G(1)], ['EV-01', 'D', 60, 'host@example.com', 15, 45]);
+  await reply('g1@example.com', 'Yes, we are 7');
+  await reply('g1@example.com', 'Actually coming with 70 friends');
+  await reply('g1@example.com', 'Actually coming with 70 friends'); // same number again: no new email
+  const acks = out('ack', 'g1@example.com');
+  assert.equal(acks.length, 2);
+  assert.match(acks[0].subject, /so happy you're coming/);
+  assert.match(acks[1].subject, /Your RSVP is updated: 71 people/);
+  assert.match(acks[1].body, /more than the 60 seats/);
+  assert.equal(guest('G001').party_size, 71);
+});
