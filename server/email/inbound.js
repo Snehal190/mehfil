@@ -33,15 +33,18 @@ export function makeInboxPoller(onMessage, wanted = () => true, since = () => Da
         // and the host may open a reply before we poll. Already-processed mail is
         // skipped by Message-ID in the engine, and we never change the inbox's flags.
         const query = lastUid ? { uid: `${lastUid + 1}:*` } : { since: new Date(since() - 86400_000) };
-        const uids = ((await client.search(query, { uid: true })) || []).filter((u) => u > lastUid);
+        const uids = ((await client.search(query, { uid: true })) || []).filter((u) => u > lastUid).sort((a, b) => a - b);
         if (!uids.length) return;
-        const keep = [];
+        const want = new Map();
         for await (const m of client.fetch(uids, { uid: true, envelope: true }, { uid: true })) {
           const env = m.envelope || {};
-          if (wanted({ subject: env.subject || '', from: env.from?.[0]?.address || '', date: env.date })) keep.push(m.uid);
-          lastUid = Math.max(lastUid, m.uid);
+          want.set(m.uid, wanted({ subject: env.subject || '', from: env.from?.[0]?.address || '', date: env.date }));
         }
-        for (const uid of keep) {
+        // Move the bookmark forward only past mail that is fully handled, in order. If a
+        // read is cut short (timeout, error), the next poll starts again from the first
+        // unhandled message instead of skipping it for good.
+        for (const uid of uids) {
+          if (!want.get(uid)) { lastUid = uid; continue; }
           const { content } = await client.download(String(uid), undefined, { uid: true });
           const mail = await simpleParser(content);
           const headers = {};
@@ -57,6 +60,7 @@ export function makeInboxPoller(onMessage, wanted = () => true, since = () => Da
             references: mail.references,
             date: mail.date ? mail.date.getTime() : undefined,
           });
+          lastUid = uid;
         }
       } finally {
         lock.release();

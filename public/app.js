@@ -136,9 +136,12 @@ $('#uploadForm').addEventListener('submit', async (e) => {
       out.className = 'result good';
       burstFrom($('#uploadBtn'), 90);
       await loadConfig();
-      const off = config.mail?.mode === 'mock' || config.mail?.mode === 'pending';
+      const off = config.mail?.mode === 'mock';
+      const connecting = config.mail?.mode === 'pending';
       out.innerHTML = off
         ? `<h4>Saved, but email isn't connected yet.</h4><p>No invitations were actually sent. Connect Gmail (the App Password) and upload again. RSVPs would close at ${new Date(r.closesAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.</p>${warn}`
+        : connecting
+        ? `<h4>Your invitations are queued 💌</h4><p>Mehfil is still signing in to email; they'll go out automatically within moments. RSVPs close at ${new Date(r.closesAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.</p>${warn}`
         : `<h4>Your invitations are on their way! 💌</h4><p>RSVPs close at ${new Date(r.closesAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Watch the headcount grow below.</p>${warn}`;
       loadEvents();
       openEvent(r.id);

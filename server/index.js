@@ -79,11 +79,13 @@ app.use(async (req, res, next) => {
     const light = req.method === 'GET' && (req.path.startsWith('/api/rsvp/') || req.path === '/api/config');
     if (!light) {
       try { tick(); } catch (e) { console.error('[tick]', e); }
-      // Send queued email only once we know the provider; never hold a page for it.
-      if (mailMode() !== 'pending') { await ensureMail(); await dispatch(); }
-      // Vercel has no background timer: read guest replies from the inbox while someone
-      // has the dashboard open (throttled to once every IMAP_POLL_SECONDS).
-      if (ON_VERCEL && imapConfigured() && mailMode() === 'smtp' && /^\/api\/events/.test(req.path)) await pollInbox();
+      // Send queued email once a provider is signed in (retrying the sign-in if needed).
+      await ensureMail();
+      if (mailMode() !== 'pending') await dispatch();
+      // Vercel has no background timer: read guest replies from the inbox on every visit
+      // (any page, the heartbeat, uploads, replies), throttled to once every IMAP_POLL_SECONDS.
+      // Reading doesn't depend on the sending check: a slow SMTP sign-in mustn't hide replies.
+      if (ON_VERCEL && imapConfigured()) await pollInbox();
     }
   } catch (e) {
     console.error('[request]', e);

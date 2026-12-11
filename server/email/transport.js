@@ -24,19 +24,21 @@ export const testRecipient = () => {
   return !t || ['off', 'none', 'false', 'no'].includes(t) ? null : t;
 };
 
-// 'pending' while a configured provider hasn't been checked yet: nothing is delivered
-// (not even "sent" in practice mode) until we know which provider to use.
+// 'pending' whenever a provider is configured but not (yet) signed in: emails are HELD
+// in the queue and retried, never thrown away as practice. A slow or failed Gmail
+// sign-in on one copy of the site must not lose a guest's email.
+// 'mock' (practice mode) only when no email provider is configured at all.
 export const mailMode = () => {
   if (checks.resend.status === 'ok') return 'resend';
   if (checks.smtp.status === 'ok') return 'smtp';
-  if ((resendConfigured() && checks.resend.status === 'unchecked') || (smtpConfigured() && checks.smtp.status === 'unchecked')) return 'pending';
+  if (resendConfigured() || smtpConfigured()) return 'pending';
   return 'mock';
 };
 export const mailStatus = () => ({ mode: mailMode(), testRecipient: testRecipient(), resend: checks.resend, smtp: checks.smtp });
 
 // The From line. Resend can't send "from" a gmail.com address, so it has its own
 // setting; its shared test sender works without verifying a domain.
-export const fromHeader = () => (mailMode() === 'resend' || (resendConfigured() && mailMode() === 'mock')
+export const fromHeader = () => (mailMode() === 'resend' || (resendConfigured() && mailMode() !== 'smtp')
   ? process.env.RESEND_FROM || 'Mehfil <onboarding@resend.dev>'
   : process.env.MAIL_FROM || 'Mehfil <rsvp@mehfil.local>');
 export const fromAddress = () => (fromHeader().match(/<([^>]+)>/)?.[1] || fromHeader()).trim().toLowerCase();
@@ -79,16 +81,22 @@ async function checkSmtp() {
 }
 
 let lastCheck = 0;
-export async function verifyMail() {
-  checks = { resend: await checkResend(), smtp: await checkSmtp() };
-  lastCheck = Date.now();
-  return mailStatus();
+let checking = null;
+export function verifyMail() {
+  if (checking) return checking; // one sign-in check at a time
+  checking = (async () => {
+    checks = { resend: await checkResend(), smtp: await checkSmtp() };
+    lastCheck = Date.now();
+    return mailStatus();
+  })().finally(() => { checking = null; });
+  return checking;
 }
-// A network blip during the check (e.g. a serverless cold start) shouldn't leave the app in
-// practice mode: re-check at most every 15 s while a configured provider is failing on the network.
+// While a configured provider isn't signed in, keep retrying: every 15 s after a network or
+// timeout problem, every 60 s after a rejected password (so Gmail isn't hammered).
 export async function ensureMail() {
-  const netFail = (c) => c.status === 'failed' && /^Network/.test(c.detail || '');
-  if ((netFail(checks.resend) || netFail(checks.smtp)) && Date.now() - lastCheck > 15_000) await verifyMail();
+  if (mailMode() !== 'pending' || checking) return mailStatus();
+  const authFail = [checks.resend, checks.smtp].some((c) => c.status === 'failed' && /\b(535|534|invalid|not accepted|unauthori[sz]ed|api key)\b/i.test(c.detail || ''));
+  if (Date.now() - lastCheck > (authFail ? 60_000 : 15_000)) await verifyMail();
   return mailStatus();
 }
 
